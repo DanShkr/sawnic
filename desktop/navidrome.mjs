@@ -187,6 +187,10 @@ export class Navidrome {
 		const args = stream
 			? { id }
 			: { id, size: url.searchParams.get("size") === "96" ? 96 : 440 };
+		if (stream && url.searchParams.get("format") === "mp3") {
+			args.format = "mp3";
+			args.maxBitRate = "320";
+		}
 		const dest =
 			this.endpoint(stream ? "stream" : "getCoverArt") +
 			"?" +

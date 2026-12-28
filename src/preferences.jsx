@@ -1,34 +1,17 @@
+import { UpdateSettings } from "./updates";
 import { useEffect, useRef, useState } from "react";
 import {
 	PanelsTopLeft,
+	RotateCcw,
 	Palette,
 	PanelLeft,
 	Plug,
 	ExternalLink,
 } from "lucide-react";
 import { LanguageSelect, useLocale } from "./locale";
+import { minSpeed, maxSpeed, shiftSpeed, pitchShift } from "./playback.js";
 import { Appearance } from "./features";
 
-export function usePreference(key, defaultValue) {
-	const [value, setValue] = useState(() => {
-		try {
-			const stored = JSON.parse(localStorage.getItem("sawn." + key));
-			if (
-				Array.isArray(defaultValue)
-					? Array.isArray(stored)
-					: typeof stored === typeof defaultValue
-			)
-				return stored;
-		} catch {}
-		return defaultValue;
-	});
-	useEffect(() => {
-		try {
-			localStorage.setItem("sawn." + key, JSON.stringify(value));
-		} catch {}
-	}, [key, value]);
-	return [value, setValue];
-}
 function Toggle({
 	label,
 	description,
@@ -55,6 +38,94 @@ function Toggle({
 		</label>
 	);
 }
+export function PlaybackSettings({
+	speed,
+	setSpeed,
+	preservePitch,
+	setPreservePitch,
+}) {
+	const { ui, number, quantity } = useLocale();
+	const shift = pitchShift(speed, preservePitch);
+	const rateText = number(Number(speed.toFixed(3))) + "×";
+	const pitchText = (shift > 0 ? "+" : "") + quantity("semitones", shift);
+	return (
+		<>
+			<div className="speedPanel">
+				<div className="speedHeading">
+					<label htmlFor="playback-speed">{ui.playbackSpeed}</label>
+					<output htmlFor="playback-speed">{rateText}</output>
+				</div>
+				<input
+					id="playback-speed"
+					type="range"
+					min={minSpeed}
+					max={maxSpeed}
+					step="0.01"
+					onDoubleClick={() => setSpeed(1)}
+					value={speed}
+					aria-valuetext={rateText}
+					style={{
+						"--value": ((speed - minSpeed) / (maxSpeed - minSpeed)) * 100 + "%",
+					}}
+					onChange={(e) => setSpeed(e.target.valueAsNumber)}
+				/>
+				<div className="speedTicks">
+					{[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((value) => (
+						<button
+							key={value}
+							type="button"
+							aria-pressed={speed === value}
+							onClick={() => setSpeed(value)}
+						>
+							{number(value)}
+						</button>
+					))}
+				</div>
+				{!preservePitch && (
+					<div className="pitchControls">
+						<button
+							type="button"
+							aria-label={ui.lowerPitch}
+							title={ui.lowerPitch}
+							disabled={speed <= minSpeed}
+							onClick={() => setSpeed(shiftSpeed(speed, -1))}
+						>
+							−{quantity("semitones", 1)}
+						</button>
+						<div>
+							<small>{ui.pitch}</small>
+							<output>{pitchText}</output>
+						</div>
+						<button
+							type="button"
+							aria-label={ui.raisePitch}
+							title={ui.raisePitch}
+							disabled={speed >= maxSpeed}
+							onClick={() => setSpeed(shiftSpeed(speed, 1))}
+						>
+							+{quantity("semitones", 1)}
+						</button>
+					</div>
+				)}
+			</div>
+			<Toggle
+				label={ui.preservePitch}
+				description={ui.preserveHint}
+				checked={preservePitch}
+				onChange={setPreservePitch}
+			/>
+			<button
+				type="button"
+				className="resetNav"
+				disabled={speed === 1}
+				onClick={() => setSpeed(1)}
+			>
+				<RotateCcw size={15} />
+				{ui.resetSpeed}
+			</button>
+		</>
+	);
+}
 const tabs = [
 	["general", PanelsTopLeft],
 	["appearance", Palette],
@@ -69,6 +140,8 @@ export function Preferences({
 	format,
 	dense,
 	setDense,
+	showSpeed,
+	setShowSpeed,
 	sections,
 	hidden,
 	setHidden,
@@ -157,6 +230,12 @@ export function Preferences({
 				{tab === "general" && (
 					<>
 						<LanguageSelect />
+						<Toggle
+							label={ui.showSpeed}
+							description={ui.speedHint}
+							checked={showSpeed}
+							onChange={setShowSpeed}
+						/>
 						{prefs && (
 							<>
 								<Toggle
@@ -184,6 +263,7 @@ export function Preferences({
 						) : (
 							<p>{ui.sessionOnly}</p>
 						)}
+						<UpdateSettings Toggle={Toggle} />
 						<dl className="sourceInfo">
 							<div>
 								<dt>{ui.server}</dt>

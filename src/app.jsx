@@ -1,4 +1,11 @@
-import { Preferences, usePreference } from "./preferences";
+import {
+	trackPlayback,
+	updateTrackPlayback,
+	playbackTiming,
+} from "./playback.js";
+import { UpdatesProvider } from "./updates";
+import { usePreference } from "./usePreference";
+import { Preferences, PlaybackSettings } from "./preferences";
 import { LocaleProvider, useLocale } from "./locale";
 import { Brand, Session } from "./session";
 import { useContext, createContext, useMemo } from "react";
@@ -35,6 +42,7 @@ import {
 	AudioLines,
 	ListPlus,
 	MicVocal,
+	Gauge,
 	Check,
 	Menu,
 } from "lucide-react";
@@ -205,7 +213,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 	const favRevision = useRef(0);
 	const [saving, setSaving] = useState(false);
 
-	const { ui, quantity, format } = useLocale();
+	const { ui, quantity, format, number } = useLocale();
 	const { library, albums, artists, favs, recent, initialLists } = data;
 	const [mixes] = useState(() =>
 		[0, 1, 2, 3].map((k) => makeMix(data, k, favs, recent)).filter(Boolean),
@@ -250,9 +258,12 @@ function App({ data: initialData, account, logout, setAccount }) {
 		[repeat, setRepeat] = useState(0),
 		[random, setRandom] = useState(false);
 	const [picked, setPicked] = useState(null),
+		[showSpeed, setShowSpeed] = usePreference("showSpeed", false),
+		[trackRates, setTrackRates] = usePreference("trackRates", []),
 		[dense, setDense] = usePreference("dense", false),
 		[hidden, setHidden] = usePreference("hiddenSections", []),
-		[duration, setDuration] = useState(0);
+		[duration, setDuration] = useState(0),
+		[mp3Fallback, setMp3Fallback] = useState(false);
 	const input = useRef(null),
 		audio = useRef(null),
 		main = useRef(null),
@@ -261,6 +272,18 @@ function App({ data: initialData, account, logout, setAccount }) {
 	const page = query ? "search" : trail[pos],
 		current = all[queue[index]],
 		mix = mixList[mixID];
+	const rateKey = JSON.stringify([
+		account.server,
+		account.user,
+		current.remote,
+	]);
+	const { speed, preservePitch } = useMemo(
+		() => trackPlayback(trackRates, rateKey, showSpeed),
+		[trackRates, rateKey, showSpeed],
+	);
+	function changePlayback(patch) {
+		setTrackRates((rates) => updateTrackPlayback(rates, rateKey, patch));
+	}
 	const total = duration || current.seconds;
 	const base = useMemo(() => {
 		const ids = data.ids;
@@ -521,17 +544,43 @@ function App({ data: initialData, account, logout, setAccount }) {
 				queue.length;
 		play(queue, to);
 	}
-	function startAudio() {
-		if (!audio.current.hasAttribute("src")) {
-			audio.current.src = current.url;
-			if (elapsed > 0) audio.current.currentTime = elapsed;
+	function startAudio(fallback = false) {
+		const a = audio.current;
+		if (fallback || a.error || !a.hasAttribute("src")) {
+			setMp3Fallback(fallback);
+			const url = new URL(current.url);
+			if (fallback) url.searchParams.set("format", "mp3");
+			// Chromium can reuse a failed media response for the same URL.
+			if (a.error) url.searchParams.set("retry", String(Date.now()));
+			a.src = url.href;
+			if (elapsed > 0) a.currentTime = elapsed;
 		}
-		audio.current.play().catch((err) => {
-			if (err.name !== "AbortError") {
+		const source = a.src;
+		a.play().catch((err) => {
+			// Media errors are handled by onError. Ignore rejected plays from an old source.
+			if (err.name !== "AbortError" && !a.error && a.src === source) {
 				notify(ui.playFailed);
 				setPlaying(false);
 			}
 		});
+	}
+	function playbackError(e) {
+		const a = e.currentTarget;
+		if (!a.error || !a.src) return;
+		const params = new URL(a.src).searchParams;
+		if (params.get("id") !== String(current.remote)) return;
+		window.sawnic.playback(null);
+		if (
+			playing &&
+			a.error.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED &&
+			!params.has("format") &&
+			current.format?.toLowerCase() !== "mp3"
+		) {
+			startAudio(true);
+			return;
+		}
+		notify(ui.playFailed);
+		setPlaying(false);
 	}
 	function publishTrack() {
 		const a = audio.current;
@@ -539,8 +588,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 		window.sawnic.playback({
 			title: current.name,
 			artist: current.artist,
-			start: Date.now() - a.currentTime * 1000,
-			duration: Number.isFinite(a.duration) ? a.duration : current.seconds,
+			...playbackTiming(a, current.seconds),
 		});
 	}
 	useEffect(
@@ -580,9 +628,23 @@ function App({ data: initialData, account, logout, setAccount }) {
 		const a = audio.current;
 		a.pause();
 		a.removeAttribute("src");
+		setMp3Fallback(false);
 		setDuration(0);
 		a.load();
 	}, [current.id]);
+	useEffect(() => {
+		audio.current.preservesPitch = preservePitch;
+	}, [preservePitch]);
+	useEffect(() => {
+		const a = audio.current;
+		// New streams and retries reset playbackRate to defaultPlaybackRate.
+		a.defaultPlaybackRate = speed;
+		if (a.playbackRate === speed) return;
+		a.playbackRate = speed;
+		if (a.paused) return;
+		const timer = setTimeout(publishTrack, 300);
+		return () => clearTimeout(timer);
+	}, [speed, current.id]);
 	useEffect(() => {
 		audio.current.volume = volume / 100;
 	}, [volume]);
@@ -1013,6 +1075,28 @@ function App({ data: initialData, account, logout, setAccount }) {
 		);
 	}
 	function sidePanel() {
+		if (panel === "speed") {
+			return (
+				<aside className="drawer speedDrawer" aria-label={ui.playbackSpeed}>
+					<div className="speedTrack">
+						<Cover n={current.art} />
+						<div className="meta">
+							<strong>{current.name}</strong>
+							<small>{current.artist}</small>
+						</div>
+						<Icon icon={X} label={ui.close} onClick={close} />
+					</div>
+					<PlaybackSettings
+						speed={speed}
+						preservePitch={preservePitch}
+						setSpeed={(speed) => changePlayback({ speed })}
+						setPreservePitch={(preservePitch) =>
+							changePlayback({ preservePitch })
+						}
+					/>
+				</aside>
+			);
+		}
 		const titles = {
 			add: ui.add,
 			create: ui.create,
@@ -1166,10 +1250,16 @@ function App({ data: initialData, account, logout, setAccount }) {
 							syncError,
 							dense,
 							setDense,
+							showSpeed,
+							setShowSpeed,
 							hidden,
 							setHidden,
 						}}
-						format={current.format}
+						format={
+							mp3Fallback
+								? [current.format, "mp3"].filter(Boolean).join(" → ")
+								: current.format
+						}
 						sections={sidebarSections}
 					/>
 				)}
@@ -1256,11 +1346,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 						window.sawnic.playback(null);
 						next(1, true);
 					}}
-					onError={() => {
-						window.sawnic.playback(null);
-						notify(ui.playFailed);
-						setPlaying(false);
-					}}
+					onError={playbackError}
 				/>
 				<aside className="rail">
 					<button
@@ -1449,6 +1535,24 @@ function App({ data: initialData, account, logout, setAccount }) {
 						</div>
 					</div>
 					<div className="row footRight">
+						{showSpeed && (
+							<button
+								type="button"
+								className={
+									"icon speedButton" +
+									(panel === "speed" || speed !== 1 ? " accent" : "")
+								}
+								aria-label={ui.playbackSpeed}
+								title={ui.playbackSpeed}
+								aria-expanded={panel === "speed"}
+								onClick={() => togglePanel("speed")}
+							>
+								<Gauge size={19} />
+								{speed !== 1 && (
+									<span>{number(Number(speed.toFixed(2)))}×</span>
+								)}
+							</button>
+						)}
 						<Icon
 							icon={MicVocal}
 							label={ui.lyrics}
@@ -1542,6 +1646,8 @@ function App({ data: initialData, account, logout, setAccount }) {
 }
 createRoot(document.getElementById("root")).render(
 	<LocaleProvider>
-		<Session Player={App} />
+		<UpdatesProvider>
+			<Session Player={App} />
+		</UpdatesProvider>
 	</LocaleProvider>,
 );

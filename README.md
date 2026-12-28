@@ -1,50 +1,60 @@
 # <img src="assets/icon.png" width="48" height="48" alt="" align="absmiddle"> Sawnic
 
-Десктопный клиент Navidrome на Electron и React. На главной — персональная подборка, избранное, альбомы, исполнители, история, недавно добавленные альбомы и самые популярные у пользователя треки.
+Sawnic is a desktop music player for [Navidrome](https://www.navidrome.org/) built with Electron and React. Connect your server to browse your library, discover tracks you haven’t played and listen at your own pace.
 
-## Запуск
+## Getting started
 
-Для сборки нужны Node.js 22.12+ и npm. В каталоге проекта выполни
+You’ll need Node.js 22.12 or later, npm and a Navidrome account.
 
 ```sh
+git clone https://github.com/shkregal/sawnic.git
+cd sawnic
 npm ci
 npm test
 npm start
 ```
 
-В Linux после первой сборки можно запускать [Sawnic.sh](./Sawnic.sh). Для пересборки после изменения кода используй `npm start`.
+On Linux, you can use [Sawnic.sh](./Sawnic.sh) after the first build. Run `npm start` again to rebuild after changing the source.
 
-## Язык интерфейса
+Enter your server URL, username and password on the sign-in screen. Remote servers require HTTPS. If your system provides secure storage, Sawnic can remember your login on this device. You can turn this off in **Settings → General**. Signing out removes the saved credentials.
 
-При первом запуске выбран английский. Переключиться на русский можно на экране входа или в **Settings → Language → Русский**. Приложение запоминает выбор на устройстве. Имена исполнителей, треков, альбомов и плейлистов остаются такими, как в медиатеке.
+## Listening
 
-Для добавления языка создай словарь по образцу [en.js](src/locales/en.js), зарегистрируй его в [i18n.js](src/i18n.js) и запусти `npm test`. Тесты сверят ключи, параметры и формы множественного числа.
+- **Home** shows personalized mixes, favorites, albums, artists, recently played tracks, new additions and your most played music. Sawnic builds mixes locally from your favorites, genres, artists and available listening history.
+- **Library** supports album search and nine browsing modes. Press **Ctrl+K** to search. Select the heart on a track to update your favorites on the server.
+- **Playback** supports seeking, shuffle, repeat and a queue. Select the microphone to open lyrics from Navidrome. With [synced lyrics](https://opensubsonic.github.io/docs/endpoints/getlyricsbysongid/), select a line to jump to it.
+- **Track speed** is optional. Enable **Settings → General → Show speed controls in the player**, then select the speedometer. Choose a speed between 0.5× and 2×, or use the semitone buttons. Turn on **Preserve pitch** to change tempo alone. Double-click the slider to reset the speed. Sawnic remembers these choices per track on this device. Hiding the controls temporarily returns all tracks to 1×.
+- **Playlists** from Navidrome are available for playback. New playlists and the queue last for the current session. Sawnic does not submit play counts to the server.
 
-## Подключение
+Sawnic loads your catalog through [OpenSubsonic](https://opensubsonic.github.io/docs/endpoints/search3/) in batches of up to 500 tracks. It checks for changes every minute and when the window regains focus, with a full refresh every 15 minutes. This leaves the server’s scan schedule unchanged. If the player cannot open the original stream, it can request an MP3 stream from servers that support transcoding.
 
-Введи адрес Navidrome и данные пользователя в окне приложения. Для удалённых серверов нужен HTTPS. При доступном системном хранилище Sawnic по умолчанию запоминает вход. Зашифрованные данные остаются на устройстве. Снять галочку можно при входе или в настройках. Кнопка «Выйти из аккаунта» удаляет сохранённый вход.
+## Settings
 
-Клиент загружает каталог через [OpenSubsonic](https://opensubsonic.github.io/docs/endpoints/search3/) по 500 треков за запрос. Изменения на сервере проверяются раз в минуту и при возвращении в окно. После изменений в списке новых альбомов или состоянии сканирования каталог обновляется в фоне. Раз в 15 минут клиент также сверяет всю библиотеку. Это не запускает сканирование папок на самом сервере.
+| Section | Options |
+| --- | --- |
+| General | Language, startup, minimize to tray, saved login, track speed controls and update checks |
+| Appearance | Light or dark theme, six accent colors and compact layout |
+| Sidebar | Choose which library sections to show. The Sawnic logo always takes you home. |
+| Integrations | Share your current track through Discord Rich Presence |
 
-## Настройки версии 0.4
+By default, closing the window keeps music playing in the system tray when available. Choose **Quit** from the tray menu or press **Ctrl+Q** to exit.
 
-- **Общие**. Можно включить запуск при входе в систему. По умолчанию крестик скрывает плеер в трей, музыка продолжает играть. Для полного выхода используй меню значка или Ctrl+Q. Повторный запуск приложения показывает скрытое окно.
-- **Внешний вид**. Здесь находятся тема, цвет акцента и компактный режим.
-- **Боковая панель**. Каждый раздел можно скрыть. Нажатие на логотип по-прежнему открывает главную.
-- **Интеграции**. Discord Rich Presence передаёт название, исполнителя и время воспроизведения запущенному на этом компьютере Discord. При паузе статус снимается. Ссылка на музыку и данные входа в Navidrome не передаются.
+### Discord Rich Presence
 
-### Настройка Discord
+Start the Discord desktop app, allow activity sharing in Discord and enable **Settings → Integrations → Discord Rich Presence** in Sawnic. The public Sawnic application ID is built in. While you listen, Sawnic sends the title, artist and playback timing to the local Discord client. Pausing clears the activity. Library URLs and Navidrome credentials stay out of the activity. See [Discord RPC](https://docs.discord.com/developers/topics/rpc).
 
-В Settings → Integrations включи Discord Rich Presence. Публичный Application ID Sawnic уже указан. При воспроизведении в статусе используется логотип Sawnic из Rich Presence Assets с ключом `sawnic`. Для работы запусти настольный клиент Discord и разреши показ активности в его настройках приватности. [Документация Discord RPC](https://docs.discord.com/developers/topics/rpc).
+### Updates
 
-## Музыка
+Sawnic checks [GitHub Releases](https://github.com/shkregal/sawnic/releases) shortly after launch and every 12 hours. A new stable version triggers an in-app notification. Dismiss it once to hide that version or open the release page to review the changes. You can disable automatic checks or select **Check for updates** in **Settings → General**.
 
-- «Your Mix» («Твой микс») собирается локально без ИИ. Клиент учитывает избранное, жанры, исполнителей и доступную историю. Случайная составляющая меняет порядок кандидатов при обновлении подборки.
-- В разделе Albums доступны поиск и девять режимов просмотра. По умолчанию сначала идут недавно добавленные альбомы. Favorites показывает альбомы, отмеченные на сервере как избранные.
-- Значок микрофона открывает текст текущего трека из Navidrome. Для [текстов с таймкодами](https://opensubsonic.github.io/docs/endpoints/getlyricsbysongid/) доступны подсветка, автопрокрутка и переход к выбранной строке. Если текста нет на сервере, приложение сообщает об этом.
-- В настройках можно выбрать светлую или тёмную тему и один из шести акцентных цветов. Выбор сохраняется на устройстве.
-- Ctrl+K открывает поиск. Сердечко у трека меняет избранное на сервере. Поддерживаются очередь, перемотка, перемешивание и повтор.
-- Плейлисты Navidrome доступны для прослушивания. Новые плейлисты и очередь хранятся в текущем сеансе. Отправки статистики прослушиваний на сервер пока нет.
-- Установщики и автоматическая установка новых версий приложения в эту сборку не входят.
+Installation is manual. For a source checkout, pull the changes, run `npm ci` and restart with `npm start`. To announce a version, publish a stable GitHub release with a tag matching the version in `package.json`, such as `v0.4.0`. Drafts, pre-releases and ordinary commits do not trigger notifications.
 
-Иконка [Sawnic](assets/disc.svg) использует цвета бензопилы sawn.space. Лицензии на шрифты, React и Lucide находятся в `assets`.
+## Localization
+
+English is the default. You can also choose Russian at sign-in or in **Settings → General**. Track titles and artist names appear as supplied by the server.
+
+To add a language, use [en.js](src/locales/en.js) as a template, register the new dictionary in [i18n.js](src/i18n.js) and run `npm test` to check translations, placeholders and plural forms.
+
+## Credits
+
+The [Sawnic icon](assets/disc.svg) draws on the chainsaw design at sawn.space. Font and dependency license notices are in [assets](assets/).

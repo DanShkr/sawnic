@@ -1,5 +1,8 @@
 const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("sawnic", {
+	appVersion: () => ipcRenderer.invoke("app-version"),
+	checkUpdates: () => ipcRenderer.invoke("check-updates"),
+	openRelease: () => ipcRenderer.invoke("open-release"),
 	desktopInfo: () => ipcRenderer.invoke("desktop-info"),
 	desktopUpdate: (patch) => ipcRenderer.invoke("desktop-update", patch),
 	desktopLanguage: (language) =>

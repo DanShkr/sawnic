@@ -1,3 +1,4 @@
+import { releaseChecker } from "./updates.mjs";
 import { desktopIntegration } from "./integration.mjs";
 import {
 	app,
@@ -5,6 +6,7 @@ import {
 	protocol,
 	ipcMain,
 	safeStorage,
+	shell,
 	session,
 } from "electron";
 import { existsSync } from "node:fs";
@@ -99,6 +101,12 @@ async function start() {
 			}
 		});
 	}
+	const updates = releaseChecker(app.getVersion(), (url) =>
+		shell.openExternal(url),
+	);
+	handle("check-updates", updates.check);
+	handle("open-release", updates.open);
+	handle("app-version", () => app.getVersion());
 	const integration = desktopIntegration(win, handle, icon);
 	async function saveAccount(account, enabled) {
 		try {

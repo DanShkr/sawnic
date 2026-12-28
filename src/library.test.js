@@ -42,7 +42,7 @@ const tracks = [
 		added: "2026-12-01",
 	},
 ];
-test("Связь треков, альбомов и исполнителей не зависит от порядка выдачи", () => {
+test("Link tracks, albums and artists independently of response order", () => {
 	const d = catalog({ tracks, favIds: ["three", "one", "unknown"] });
 	assert.deepEqual(d.favs, [2, 0]);
 	assert.deepEqual(d.top, [0, 1]);
@@ -54,14 +54,14 @@ test("Связь треков, альбомов и исполнителей не
 	assert.deepEqual(d.group(0, true), [0, 1, 2]);
 	assert.deepEqual(d.toIds(["two", "four", "two"]), [1, 3, 1]);
 });
-test("Открой новое исключает избранное и прослушанные песни", () => {
+test("Discover excludes favorites and previously played tracks", () => {
 	const d = catalog({ tracks, favIds: ["three"] });
 	const m = makeMix(d, 1, d.favs, d.recent);
 	assert.deepEqual(m.ids, [3]);
 	assert.equal(new Set(m.art).size, 3);
 	assert.equal(makeMix(d, 1, d.favs, [3]), null);
 });
-test("Небольшая библиотека без истории и обложек", () => {
+test("Handle a small library without history or cover art", () => {
 	const d = catalog({ tracks: [{ remote: "a/b", liked: "2024-01-05" }] });
 	assert.deepEqual(d.favs, [0]);
 	assert.deepEqual(makeMix(d, 0, [], []).ids, [0]);

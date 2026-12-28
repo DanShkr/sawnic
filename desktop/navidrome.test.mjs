@@ -6,7 +6,7 @@ const account = {
 	user: "listener",
 	password: "test-password",
 };
-test("Только HTTPS или локальный сервер, без пересылки учётных данных через редирект", async () => {
+test("Require HTTPS or a local server and keep credentials out of redirects", async () => {
 	assert.throws(() => normalize({ ...account, server: "http://example.org" }));
 	assert.throws(() =>
 		normalize({ ...account, server: "https://me:password@example.org" }),
@@ -24,7 +24,7 @@ test("Только HTTPS или локальный сервер, без пере
 	});
 	await assert.rejects(client.call("ping"), /login/);
 });
-test("Загрузка всех страниц, в том числе когда сервер уменьшает размер порции", async () => {
+test("Load every page when the server reduces the requested page size", async () => {
 	const client = new Navidrome(account);
 	const pages = [];
 	client.call = async (name, args) => {
@@ -53,7 +53,7 @@ test("Загрузка всех страниц, в том числе когда 
 	assert.deepEqual(d.playlists, []);
 	assert.equal(JSON.stringify(d).includes(account.password), false);
 });
-test("Запросы диапазонов для перемотки и фильтрация заголовков ответа", async () => {
+test("Forward byte ranges for seeking and filter response headers", async () => {
 	const client = new Navidrome(account, (url, options) => {
 		assert.equal(new URL(url).searchParams.get("id"), "one");
 		assert.equal(options.headers.Range, "bytes=2-4");
@@ -74,7 +74,7 @@ test("Запросы диапазонов для перемотки и филь�
 	assert.equal(r.headers.get("Set-Cookie"), null);
 	assert.equal(await r.text(), "123");
 });
-test("Ответ с HTML вместо обложки отклоняется", async () => {
+test("Reject HTML responses in place of cover art", async () => {
 	const client = new Navidrome(
 		account,
 		() => new Response("error", { headers: { "content-type": "text/html" } }),
@@ -83,4 +83,20 @@ test("Ответ с HTML вместо обложки отклоняется", as
 		(await client.media(new Request("sawnic://cover/?id=one"))).status,
 		404,
 	);
+});
+test("Request original audio by default and MP3 only for fallback playback", async () => {
+	const calls = [];
+	const client = new Navidrome(account, (url) => {
+		const params = new URL(url).searchParams;
+		calls.push([params.get("format"), params.get("maxBitRate")]);
+		return new Response(null, { headers: { "Content-Type": "audio/mpeg" } });
+	});
+	for (const suffix of ["", "&format=mp3", "&format=unknown"]) {
+		await client.media(new Request("sawnic://stream/?id=one" + suffix));
+	}
+	assert.deepEqual(calls, [
+		[null, null],
+		["mp3", "320"],
+		[null, null],
+	]);
 });

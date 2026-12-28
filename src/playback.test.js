@@ -1,0 +1,63 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+	safeSpeed,
+	trackPlayback,
+	updateTrackPlayback,
+	shiftSpeed,
+	pitchShift,
+	playbackTiming,
+} from "./playback.js";
+
+test("playback follows speed unless pitch is preserved", () => {
+	assert.equal(pitchShift(0.85, false), -2.81);
+	assert.equal(pitchShift(0.85, true), 0);
+	assert.equal(pitchShift(0.5, false), -12);
+	assert.equal(pitchShift(2, false), 12);
+});
+
+test("semitone steps do not accumulate slider rounding errors", () => {
+	let rate = 1;
+	for (let i = 1; i <= 12; i++) {
+		rate = shiftSpeed(rate, -1);
+		assert.equal(pitchShift(rate, false), -i);
+	}
+	for (let i = 0; i < 12; i++) rate = shiftSpeed(rate, 1);
+	assert.equal(rate, 1);
+	assert.equal(shiftSpeed(0.51, -1), 0.5);
+	assert.equal(shiftSpeed(1.99, 1), 2);
+});
+
+test("invalid saved speeds restore normal playback", () => {
+	for (const rate of [0, -1, 0.49, 2.01, Infinity, NaN, "1.5"])
+		assert.equal(safeSpeed(rate), 1);
+	assert.equal(safeSpeed(0.85), 0.85);
+});
+
+test("Discord uses wall clock time after a seek or speed change", () => {
+	const audio = { currentTime: 30, duration: 180, playbackRate: 0.5 };
+	assert.deepEqual(playbackTiming(audio, 0, 100000), {
+		start: 40000,
+		duration: 360,
+	});
+	audio.duration = NaN;
+	audio.playbackRate = 2;
+	assert.deepEqual(playbackTiming(audio, 180, 100000), {
+		start: 85000,
+		duration: 90,
+	});
+});
+
+test("individual tracks keep independent settings while the feature is hidden", () => {
+	const a = { speed: 0.85, preservePitch: false };
+	const b = { speed: 1.25, preservePitch: true };
+	const normal = { speed: 1, preservePitch: false };
+	let rates = updateTrackPlayback([], "a", a);
+	assert.deepEqual(trackPlayback(rates, "b", true), normal);
+	rates = updateTrackPlayback(rates, "b", b);
+	assert.deepEqual(trackPlayback(rates, "b", false), normal);
+	assert.deepEqual(trackPlayback(rates, "b", true), b);
+	assert.deepEqual(trackPlayback(rates, "a", true), a);
+	rates = updateTrackPlayback(rates, "a", { speed: 1 });
+	assert.deepEqual(rates, [{ key: "b", ...b }]);
+});

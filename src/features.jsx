@@ -5,6 +5,15 @@ import {
 	Check,
 	Search,
 	ListFilter,
+	CalendarDays,
+	Clock3,
+	ChartNoAxesColumn,
+	Heart,
+	Disc3,
+	UserRound,
+	Tags,
+	ArrowUpNarrowWide,
+	ArrowDownWideNarrow,
 	Shuffle,
 	MicVocal,
 } from "lucide-react";
@@ -83,6 +92,17 @@ export function Appearance() {
 		</div>
 	);
 }
+const orderIcons = {
+	new: ListFilter,
+	recent: Clock3,
+	top: ChartNoAxesColumn,
+	fav: Heart,
+	byName: Disc3,
+	byArtist: UserRound,
+	byGenre: Tags,
+	releaseYear: CalendarDays,
+	random: Shuffle,
+};
 export function useAlbumFilter(data, history, reset, enabled) {
 	const { ui } = useLocale();
 	const [filter, setFilter] = useState(() => ({
@@ -110,24 +130,31 @@ export function useAlbumFilter(data, history, reset, enabled) {
 		setFilter((f) => ({ ...f, ...patch }));
 		reset();
 	}
+	const OrderIcon = orderIcons[filter.order];
+	const Direction = filter.ascending ? ArrowUpNarrowWide : ArrowDownWideNarrow;
 	const controls = (
 		<div className="albumFilters">
 			<label>
-				<ListFilter size={16} />
+				<OrderIcon size={17} aria-hidden="true" />
 				<select
 					aria-label={ui.albumFilter}
 					value={filter.order}
 					onChange={(e) => change({ order: e.target.value })}
 				>
-					{albumOrders.map((id) => (
-						<option key={id} value={id}>
-							{ui[id]}
-						</option>
-					))}
+					{albumOrders.map((id) => {
+						const Icon = orderIcons[id];
+						return (
+							<option key={id} value={id}>
+								<Icon size={16} aria-hidden="true" />
+								<span>{ui[id]}</span>
+							</option>
+						);
+					})}
 				</select>
 			</label>
 			{filter.order === "releaseYear" && (
 				<label>
+					<Direction size={17} aria-hidden="true" />
 					<select
 						aria-label={ui.yearOrder}
 						value={filter.ascending ? "up" : "down"}
@@ -140,14 +167,20 @@ export function useAlbumFilter(data, history, reset, enabled) {
 			)}
 			{filter.order === "byGenre" && (
 				<label>
+					<Tags size={17} aria-hidden="true" />
 					<select
 						aria-label={ui.genres}
 						value={filter.genre}
 						onChange={(e) => change({ genre: e.target.value })}
 					>
+						<button type="button">
+							<selectedcontent />
+						</button>
 						<option value="">{ui.allGenres}</option>
 						{index.genres.map((g) => (
-							<option key={g}>{g}</option>
+							<option key={g} value={g} title={g}>
+								<span>{g}</span>
+							</option>
 						))}
 					</select>
 				</label>
