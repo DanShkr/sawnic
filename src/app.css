@@ -757,7 +757,9 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 	opacity: 1;
 }
 .volume {
-	width: clamp(100px, 10vw, 155px);
+	flex: 1;
+	min-width: 0;
+	max-width: 155px;
 	gap: 4px;
 }
 .toast {
@@ -1708,9 +1710,6 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 	box-shadow: 0 2px 12px #0004;
 }
 @media (max-width: 910px) {
-	.footRight .volume {
-		width: 78px;
-	}
 	.footRight .expand {
 		display: none;
 	}
@@ -1897,9 +1896,6 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 @media (max-width: 1100px) {
 	.footRight {
 		gap: 2px;
-	}
-	.footRight .volume {
-		width: 85px;
 	}
 }
 
