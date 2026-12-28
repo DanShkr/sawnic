@@ -76,7 +76,7 @@ export default {
 	clearSearch: "Очистить поиск",
 	closeMenu: "Закрыть меню",
 	seek: "Перемотка",
-	source: "Источник трека",
+	trackFormat: "Формат трека",
 	mute: "Выключить звук",
 	unmute: "Включить звук",
 	volume: "Громкость",

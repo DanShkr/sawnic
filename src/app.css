@@ -295,27 +295,6 @@ small,
 .link small {
 	font-size: 12px;
 }
-.railfoot {
-	padding: 10px 0 14px;
-	margin-top: auto;
-}
-.connection {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	color: var(--muted);
-	padding: 11px 15px;
-	width: 100%;
-	font-size: 12px;
-}
-.connection i {
-	width: 7px;
-	height: 7px;
-	background: #67dca0;
-	border-radius: 50%;
-	box-shadow: 0 0 0 4px #53cb8810;
-	margin: 0 5px;
-}
 header {
 	grid-column: 2;
 	justify-content: space-between;
@@ -796,15 +775,6 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 	width: clamp(100px, 10vw, 155px);
 	gap: 4px;
 }
-.quality {
-	margin-right: 5px;
-	font: 600 10px Zalando;
-	letter-spacing: 0.04em;
-	border: 1px solid #ffffff40;
-	color: #bbb;
-	padding: 2px 5px;
-	border-radius: 4px;
-}
 .toast {
 	position: fixed;
 	bottom: calc(var(--bottom) + 10px);
@@ -1032,7 +1002,6 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 	}
 	.compact .brand,
 	.compact .rail .link,
-	.compact .connection,
 	.compact .playlisthead {
 		padding: 0;
 		justify-content: center;
@@ -1049,8 +1018,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 	}
 	.compact .rail .link > span:not(.art),
 	.compact .musicword,
-	.compact .playlisthead b,
-	.compact .connection span {
+	.compact .playlisthead b {
 		display: none;
 	}
 }
@@ -1074,9 +1042,6 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 	.playlists .art {
 		width: 34px;
 	}
-	.railfoot {
-		padding: 5px 0;
-	}
 	.hero {
 		height: 235px;
 	}
@@ -1096,7 +1061,6 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 	}
 }
 @media (max-width: 1110px) {
-	.quality,
 	kbd {
 		display: none;
 	}
@@ -1680,9 +1644,6 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 	width: 17px;
 	padding: 0;
 }
-.offline i {
-	background: #ff5656;
-}
 .albumFilters {
 	display: flex;
 	align-items: center;
@@ -1822,7 +1783,6 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 		.language,
 		.controls .icon:not(.master),
 		.progress,
-		.quality,
 		.albumlink,
 		.login label,
 		p,
@@ -1879,7 +1839,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 [data-theme="light"] .search input::placeholder {
 	color: #71747e;
 }
-[data-theme="light"] :is(.quality, kbd, .round) {
+[data-theme="light"] :is(kbd, .round) {
 	border-color: var(--stroke);
 }
 [data-theme="light"] .master,
@@ -1982,4 +1942,24 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 	.footRight .volume {
 		width: 85px;
 	}
+}
+
+.sourceInfo {
+	margin: 16px 12px 0;
+	padding-top: 16px;
+	border-top: 1px solid var(--line);
+	font-size: 13px;
+}
+.sourceInfo div {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 10px;
+}
+.sourceInfo dt {
+	color: var(--muted);
+}
+.sourceInfo dd {
+	margin: 0;
+	font-weight: 500;
 }

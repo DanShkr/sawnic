@@ -1085,7 +1085,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 							),
 					)}
 				{(panel === "add" || panel === "create") && form}
-				{(panel === "profile" || panel === "settings") && (
+				{panel === "profile" && (
 					<>
 						<div className="row">
 							<span className="avatar">{initial}</span>
@@ -1098,6 +1098,13 @@ function App({ data: initialData, account, logout, setAccount }) {
 							{quantity("trackCount", data.ids.length)} ·{" "}
 							{quantity("albumCount", albums.length)}
 						</p>
+						<button className="link" onClick={logout}>
+							{ui.signOut}
+						</button>
+					</>
+				)}
+				{panel === "settings" && (
+					<>
 						<LanguageSelect />
 						<Appearance />
 						{account.canSave ? (
@@ -1113,14 +1120,24 @@ function App({ data: initialData, account, logout, setAccount }) {
 						) : (
 							<p>{ui.sessionOnly}</p>
 						)}
-						{syncError && <p role="status">{ui.syncError}</p>}
+
 						<button className="link" onClick={() => setDense(!dense)}>
 							<SlidersHorizontal />
 							{ui.compact} {dense && <Check size={18} />}
 						</button>
-						<button className="link" onClick={logout}>
-							{ui.signOut}
-						</button>
+						<dl className="sourceInfo">
+							<div>
+								<dt>{ui.server}</dt>
+								<dd>Navidrome</dd>
+							</div>
+							{current.format && (
+								<div>
+									<dt>{ui.trackFormat}</dt>
+									<dd>{current.format.toUpperCase()}</dd>
+								</div>
+							)}
+						</dl>
+						{syncError && <p role="status">{ui.syncError}</p>}
 					</>
 				)}
 			</aside>
@@ -1267,16 +1284,6 @@ function App({ data: initialData, account, logout, setAccount }) {
 							</button>
 						))}
 					</div>
-					<div className="railfoot">
-						<button
-							className={syncError ? "connection offline" : "connection"}
-							title={syncError ? ui.syncError : "Navidrome"}
-							onClick={() => togglePanel("profile")}
-						>
-							<i />
-							<span>Navidrome</span>
-						</button>
-					</div>
 				</aside>
 				<header>
 					<div className="row tools">
@@ -1395,13 +1402,6 @@ function App({ data: initialData, account, logout, setAccount }) {
 						</div>
 					</div>
 					<div className="row footRight">
-						<button
-							className="quality"
-							title={ui.source}
-							onClick={() => togglePanel("profile")}
-						>
-							{current.format?.toUpperCase() || "NAVIDROME"}
-						</button>
 						<Icon
 							icon={MicVocal}
 							label={ui.lyrics}

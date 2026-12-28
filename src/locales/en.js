@@ -76,7 +76,7 @@ export default {
 	clearSearch: "Clear search",
 	closeMenu: "Close menu",
 	seek: "Seek",
-	source: "Track source",
+	trackFormat: "Track format",
 	mute: "Mute",
 	unmute: "Unmute",
 	volume: "Volume",
