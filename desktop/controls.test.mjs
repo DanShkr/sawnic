@@ -51,7 +51,7 @@ test("Windows thumbnail and tray route play, pause and track commands even while
 	state(true);
 	assert.deepEqual(
 		menu.slice(0, 3).map((item) => item.label),
-		["Restart track", "Pause", "Next track"],
+		["Restart or previous track", "Pause", "Next track"],
 	);
 	assert.equal(buttons[1].icon, "pause.png");
 	// Identical playback updates must not replace the controls under the cursor.
@@ -66,7 +66,7 @@ test("Windows thumbnail and tray route play, pause and track commands even while
 	assert.deepEqual(actions, ["play", "pause", "nexttrack", "previoustrack"]);
 	controls.language("ru");
 	assert.equal(buttons[1].tooltip, "Пауза");
-	assert.equal(buttons[0].tooltip, "Воспроизвести с начала");
+	assert.equal(buttons[0].tooltip, "С начала или предыдущий трек");
 	win.webContents.emit("did-start-loading");
 	assert.deepEqual(menu, []);
 	assert.deepEqual(buttons, []);

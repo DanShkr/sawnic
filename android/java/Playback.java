@@ -32,6 +32,7 @@ public final class Playback extends Service {
     private long fadeStart,fadeTime;
     private boolean reported,announced;
     private long heard,lastPosition;
+    private long pendingSeek=-1;
     private final ExecutorService reports=Executors.newSingleThreadExecutor();
 
     void updateSound(){
@@ -247,7 +248,11 @@ public final class Playback extends Service {
         return new Notification.Action.Builder(icon,action,
             PendingIntent.getService(this,0,i,PendingIntent.FLAG_IMMUTABLE)).build();
     }
-    private long position(){return ready?Math.max(0,player.getCurrentPosition()):0;}
+    private long position(){
+        // MediaPlayer seeks asynchronously. A second Previous must see the new position immediately.
+        if(pendingSeek>=0)return pendingSeek;
+        return ready?Math.max(0,player.getCurrentPosition()):0;
+    }
     private long duration(){return ready&&player.getDuration()>0?player.getDuration():track.optLong("seconds")*1000;}
     private void publish(){
         if(track==null)return;
@@ -284,7 +289,7 @@ public final class Playback extends Service {
     private void clearPlayer(){
         handler.removeCallbacks(monitor);
         sound.close();
-        ready=false;actualRate=1f;
+        ready=false;actualRate=1f;pendingSeek=-1;
         if(player!=null){player.release();player=null;}
     }
     private boolean requestFocus(){
@@ -323,6 +328,11 @@ public final class Playback extends Service {
                 volume();
                 if(playing){p.start();updateSpeed();library.played(track);watch();}
                 else publish();
+            });
+            player.setOnSeekCompleteListener(p->{
+                if(p!=player)return;
+                pendingSeek=-1;
+                publish();
             });
             player.setOnCompletionListener(p->{
                 if(p!=player)return;
@@ -373,8 +383,7 @@ public final class Playback extends Service {
     }
     void skip(int delta){
         if(queue.isEmpty())return;
-        if(delta<0&&playing){
-            // A track that is still preparing already starts at zero.
+        if(delta<0&&playing&&position()>=3000){
             seek(0);
             return;
         }
@@ -399,7 +408,14 @@ public final class Playback extends Service {
         if(!requestFocus())return;
         if(ready){player.start();updateSpeed();library.played(track);watch();}
     }
-    void seek(long ms){endFade();lastPosition=Math.max(0,ms);if(ready)player.seekTo(lastPosition,MediaPlayer.SEEK_CLOSEST);}
+    void seek(long ms){
+        endFade();
+        lastPosition=Math.max(0,ms);
+        if(ready){
+            pendingSeek=lastPosition;
+            player.seekTo(lastPosition,MediaPlayer.SEEK_CLOSEST);
+        }
+    }
     JSONObject state()throws Exception{
         if(track==null)return new JSONObject();
         JSONObject state=new JSONObject().put("id",track.getString("remote")).put("playing",playing).put("error",failed)

@@ -24,6 +24,7 @@ import {
 	pruneQueue,
 } from "./queue.js";
 import {
+	shouldRestartTrack,
 	trackPlayback,
 	updateTrackPlayback,
 	playbackTiming,
@@ -830,7 +831,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 			});
 	}
 	function next(d = 1, ended = false) {
-		if (d < 0 && playing) {
+		if (d < 0 && shouldRestartTrack(playing, audio.current.currentTime)) {
 			jump(0);
 			return;
 		}
@@ -1821,7 +1822,11 @@ function App({ data: initialData, account, logout, setAccount }) {
 				/>
 				<Icon
 					icon={SkipBack}
-					label={playing ? ui.restartTrack : ui.previousTrack}
+					label={
+						shouldRestartTrack(playing, elapsed)
+							? ui.restartTrack
+							: ui.previousTrack
+					}
 					solid
 					onClick={() => next(-1)}
 				/>

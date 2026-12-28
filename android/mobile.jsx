@@ -1,3 +1,4 @@
+import { shouldRestartTrack } from "../src/playback.js";
 import { Transition } from "../src/Transition";
 import { palette } from "../src/appearance.js";
 import { Settings as MobileSettings, SpeedPanel } from "./Settings";
@@ -682,7 +683,9 @@ function App() {
 			<>
 				{icon(
 					SkipBack,
-					now.playing ? ui.restartTrack : ui.previousTrack,
+					shouldRestartTrack(now.playing, now.position / 1000)
+						? ui.restartTrack
+						: ui.previousTrack,
 					() => send("prev"),
 					"filled",
 				)}

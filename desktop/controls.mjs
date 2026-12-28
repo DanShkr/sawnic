@@ -5,14 +5,14 @@ import path from "node:path";
 const labels = {
 	en: {
 		previoustrack: "Previous track",
-		restart: "Restart track",
+		restart: "Restart or previous track",
 		play: "Play",
 		pause: "Pause",
 		nexttrack: "Next track",
 	},
 	ru: {
 		previoustrack: "Предыдущий трек",
-		restart: "Воспроизвести с начала",
+		restart: "С начала или предыдущий трек",
 		play: "Воспроизвести",
 		pause: "Пауза",
 		nexttrack: "Следующий трек",

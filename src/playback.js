@@ -1,6 +1,10 @@
 export const minSpeed = 0.5;
 export const maxSpeed = 2;
 
+export function shouldRestartTrack(playing, positionSeconds) {
+	return playing && positionSeconds >= 3;
+}
+
 export function safeSpeed(rate) {
 	return Number.isFinite(rate) && rate >= minSpeed && rate <= maxSpeed
 		? rate

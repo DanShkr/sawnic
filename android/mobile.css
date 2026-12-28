@@ -686,6 +686,10 @@ main > h2 {
 	height: 100dvh;
 	background: radial-gradient(ellipse at 75% -30%, #49271a, transparent 58%);
 }
+.login select {
+	text-align: center;
+	text-align-last: center;
+}
 .login form {
 	margin: clamp(26px, 10vh, 110px) auto 0;
 	max-width: 440px;

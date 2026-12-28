@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+	shouldRestartTrack,
 	safeSpeed,
 	trackPlayback,
 	updateTrackPlayback,
@@ -60,4 +61,12 @@ test("individual tracks keep independent settings while the feature is hidden", 
 	assert.deepEqual(trackPlayback(rates, "a", true), a);
 	rates = updateTrackPlayback(rates, "a", { speed: 1 });
 	assert.deepEqual(rates, [{ key: "b", ...b }]);
+});
+
+test("Previous restarts only after three seconds and a second press goes back", () => {
+	assert.equal(shouldRestartTrack(true, 2.999), false);
+	assert.equal(shouldRestartTrack(true, 3), true);
+	assert.equal(shouldRestartTrack(true, 120), true);
+	assert.equal(shouldRestartTrack(true, 0), false);
+	assert.equal(shouldRestartTrack(false, 120), false);
 });
