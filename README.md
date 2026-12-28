@@ -20,12 +20,14 @@ The Windows installer is unsigned. The Android package is signed. The `.yml` and
 ## First listen
 
 1. Enter **your own server URL**, including `https://`. On desktop, replace the prefilled address if you use a different server.
-2. Enter your Navidrome username and password. Enable **Remember sign-in** on a trusted device if you want to reopen downloaded music while offline.
+2. Enter your Navidrome username and password and sign in. **Remember me on this device** is already selected on Android and on computers with secure storage. Turn it off on a shared device.
 3. On **Home**, start **Your Mix** or open an album in **Recently played**. Mixes are built on your device from the music and history in your library.
 
 Use **Previous**, **Play/Pause** and **Next** in the player. **Previous** restarts the current song during playback and selects the previous song when paused. Select the artist under the title in the expanded player to open their music.
 
-With **Remember sign-in** enabled, Sawnic saves a separate local catalog for each server and user. After the first sync you can browse and press Play while the app checks for changes. A cached track still needs a connection unless you downloaded its audio. Signing out clears the catalog and keeps your downloads.
+When you stay signed in, Sawnic saves a separate catalog for each server and user. After the first sync, you can start listening while Sawnic checks for changes in the background. Signing out clears the catalog and keeps your downloads.
+
+**For offline listening**, download a playlist or individual tracks while connected. You can also turn on **Settings → General → Automatically download favorites** once to save existing and new favorites. This is off by default to save storage and mobile data. Only downloaded tracks play offline, even if you can see your entire catalog.
 
 Open **Recently played** in the desktop sidebar or in **Library** on Android. Switch between **Tracks** and **Albums**. Your device remembers the last view. Home always shows recently played albums, with one cover per album.
 
@@ -53,7 +55,7 @@ Choose **Dark**, **Light**, **OLED black** or **Linen** in **Settings → Appear
 - **Track radio** starts from a track’s right-click or **…** menu. Refresh the selection, shuffle it or save it as a Navidrome playlist. Sawnic ranks tracks locally and uses similar songs from the server when available.
 - **Sleep timer** is in **Settings → Sound**. Set a duration or stop at the end of the track. The last 15 seconds fade out. Select the moon to extend or cancel the timer.
 - **Normalize volume** in **Settings → Sound** starts off. Choose Quiet, Normal or Loud. Tracks without ReplayGain track gain stay unchanged. Sawnic limits boosts by the reported peak and avoids boosting when it is missing.
-- **Offline listening** is available through **Download** on a playlist or a track menu. Enable **Automatically download favorites** in Settings to save existing and new favorites. This is off by default. Removing a favorite keeps the downloaded copy. Use the track menu to remove it. Enable **Remember sign-in** before going offline to reopen your downloads after a restart. Signing out leaves the copies on disk for this account.
+- **Offline listening** is available through **Download** on a playlist or a track menu. Enable **Automatically download favorites** in Settings to save existing and new favorites. This is off by default. Removing a favorite keeps the downloaded copy. Use the track menu to remove it. Stay signed in to reopen your downloads offline after a restart. Signing out leaves the copies on disk for this account.
 - **Sound** is in **Settings → Sound**. The six-band equalizer starts off. Pick a preset or move a band by up to 12 dB. Double-click a slider to reset it. **Crossfade** starts at 0 seconds (off). Choose up to 12 seconds of overlap for automatic and manual track changes. Overlap is shortened for short tracks and when switching near the end of a song.
 - **Playback** remembers volume and mute across restarts. Shuffle follows the order shown in the queue, and **Play next** takes priority. Select the microphone to open lyrics from Navidrome. With [synced lyrics](https://opensubsonic.github.io/docs/endpoints/getlyricsbysongid/), select a line to jump to it.
 - **Track speed** is optional. Enable **Settings → General → Show speed controls in the player**, then select the speedometer. Choose a speed between 0.5× and 2×, or use the semitone buttons. Turn on **Preserve pitch** to change tempo alone. Double-click the slider to reset the speed. Sawnic remembers these choices per track on this device. Hiding the controls temporarily returns all tracks to 1×.
