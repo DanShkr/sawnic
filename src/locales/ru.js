@@ -166,4 +166,30 @@ export default {
 		"Не удалось открыть сохранённый аккаунт. Разблокируй системное хранилище ключей и повтори вход.",
 	syncError: "Обновление медиатеки задерживается. Повторим автоматически.",
 	playlistSession: "Плейлист доступен только в текущем сеансе.",
+	general: "Общие",
+	appearance: "Внешний вид",
+	sidebar: "Боковая панель",
+	integrations: "Интеграции",
+	prefFailed: "Не удалось сохранить настройку. Попробуй ещё раз.",
+	autostart: "Запускать Sawn Music при входе в систему",
+	closeToTray: "При закрытии скрывать в трей",
+	trayHint:
+		"Музыка продолжит играть. Для выхода используй меню в трее или Ctrl+Q.",
+	noTray: "Системный трей недоступен.",
+	sidebarHint:
+		"Выбери разделы для боковой панели. Логотип всегда открывает главную.",
+	discordHint:
+		"Показывать в Discord название трека, исполнителя и время воспроизведения.",
+	discordPlaceholder: "Введи публичный ID приложения",
+	badId: "Укажи числовой Application ID.",
+	saveId: "Сохранить ID",
+	discord_off: "Показ музыки выключен",
+	discord_connecting: "Подключаемся к Discord…",
+	discord_waiting: "Ожидаем запуска Discord на компьютере",
+	discord_ready: "Подключено. Включи музыку, чтобы показать трек.",
+	discord_sharing: "Discord получил текущий трек",
+	discord_rejected: "Discord отклонил запрос. Проверь Application ID.",
+	discordHelp:
+		"Скопируй Application ID из General Information. Не вводи токен или Client Secret.",
+	pauseItem: "Приостановить {name}",
 };

@@ -19,6 +19,7 @@ export function LocaleProvider({ children }) {
 	);
 	useEffect(() => {
 		document.documentElement.lang = language;
+		window.sawn.desktopLanguage(language);
 		try {
 			localStorage.setItem(key, language);
 		} catch {}

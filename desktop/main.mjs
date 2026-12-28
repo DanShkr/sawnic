@@ -1,3 +1,4 @@
+import { desktopIntegration } from "./integration.mjs";
 import {
 	app,
 	BrowserWindow,
@@ -30,6 +31,11 @@ else app.whenReady().then(start);
 app.on("window-all-closed", () => app.quit());
 
 async function start() {
+	const icon = path.join(
+		app.getAppPath(),
+		"assets",
+		process.platform === "win32" ? "icon.ico" : "icon.png",
+	);
 	const win = new BrowserWindow({
 		width: 1420,
 		height: 940,
@@ -37,11 +43,7 @@ async function start() {
 		minHeight: 580,
 		backgroundColor: "#111112",
 		title: "Sawn Music",
-		icon: path.join(
-			app.getAppPath(),
-			"assets",
-			process.platform === "win32" ? "icon.ico" : "icon.png",
-		),
+		icon,
 		autoHideMenuBar: true,
 		show: false,
 		webPreferences: {
@@ -87,6 +89,7 @@ async function start() {
 			}
 		});
 	}
+	const integration = desktopIntegration(win, handle, icon);
 	async function saveAccount(account, enabled) {
 		try {
 			if (enabled) {
@@ -147,6 +150,7 @@ async function start() {
 	});
 	handle("disconnect", async () => {
 		await saveAccount(null, false);
+		integration.clear();
 		client = undefined;
 		return info();
 	});
@@ -171,11 +175,6 @@ async function start() {
 	session.defaultSession.setPermissionRequestHandler((_, __, cb) => cb(false));
 	win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
 	win.webContents.on("will-navigate", (e) => e.preventDefault());
-	app.on("second-instance", () => {
-		if (win.isMinimized()) win.restore();
-		win.show();
-		win.focus();
-	});
-	win.once("ready-to-show", () => win.show());
+	win.once("ready-to-show", integration.ready);
 	await win.loadFile(page);
 }

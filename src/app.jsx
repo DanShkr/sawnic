@@ -1,4 +1,5 @@
-import { LocaleProvider, LanguageSelect, useLocale } from "./locale";
+import { Preferences, usePreference } from "./preferences";
+import { LocaleProvider, useLocale } from "./locale";
 import { Session } from "./session";
 import { useContext, createContext, useMemo } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -30,7 +31,6 @@ import {
 	Maximize2,
 	X,
 	RefreshCw,
-	SlidersHorizontal,
 	Ellipsis,
 	AudioLines,
 	ListPlus,
@@ -38,7 +38,7 @@ import {
 	Check,
 	Menu,
 } from "lucide-react";
-import { Appearance, Lyrics, useAlbumFilter } from "./features";
+import { Lyrics, useAlbumFilter } from "./features";
 import { catalog, makeMix } from "./library";
 const Catalog = createContext(null);
 const nav = [
@@ -50,6 +50,30 @@ const nav = [
 	["genres", Library],
 	["recent", History],
 ];
+const sidebarSections = [...nav, ["playlists", ListMusic]];
+function TrackLead({ art, number, running }) {
+	const Glyph = running ? Pause : Play;
+	return (
+		<span
+			aria-hidden="true"
+			className={"trackLead" + (number ? " numbered" : "")}
+		>
+			{number && <span className="num">{number}</span>}
+			<Cover n={art} />
+			<span className="trackAction">
+				{running && (
+					<span className="equalizer">
+						<i />
+						<i />
+						<i />
+						<i />
+					</span>
+				)}
+				<Glyph className="trackGlyph" fill="currentColor" size={17} />
+			</span>
+		</span>
+	);
+}
 const time = (n) =>
 	Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0");
 function shuffle(ids) {
@@ -226,7 +250,8 @@ function App({ data: initialData, account, logout, setAccount }) {
 		[repeat, setRepeat] = useState(0),
 		[random, setRandom] = useState(false);
 	const [picked, setPicked] = useState(null),
-		[dense, setDense] = useState(false),
+		[dense, setDense] = usePreference("dense", false),
+		[hidden, setHidden] = usePreference("hiddenSections", []),
 		[duration, setDuration] = useState(0);
 	const input = useRef(null),
 		audio = useRef(null),
@@ -508,6 +533,22 @@ function App({ data: initialData, account, logout, setAccount }) {
 			}
 		});
 	}
+	function publishTrack() {
+		const a = audio.current;
+		if (!a || a.paused || a.ended) return;
+		window.sawn.playback({
+			title: current.name,
+			artist: current.artist,
+			start: Date.now() - a.currentTime * 1000,
+			duration: Number.isFinite(a.duration) ? a.duration : current.seconds,
+		});
+	}
+	useEffect(
+		() => () => {
+			window.sawn.playback(null);
+		},
+		[],
+	);
 	function seek(n) {
 		setElapsed(n);
 		if (audio.current.hasAttribute("src") && total)
@@ -597,7 +638,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 			<div className={"tracks " + mode}>
 				{q.slice(0, limit).map((id, i) => {
 					const t = all[id],
-						active = id === current.id;
+						active = mode !== "queue" && id === current.id;
 					return (
 						<div
 							className={"track " + (active ? "active" : "")}
@@ -606,14 +647,19 @@ function App({ data: initialData, account, logout, setAccount }) {
 						>
 							<button
 								className="trackmain"
+								aria-label={format(
+									active && playing ? "pauseItem" : "playItem",
+									{ name: t.name + " · " + t.artist },
+								)}
 								onClick={() =>
 									mode === "queue" ? play(queue, index + i + 1) : select(id, q)
 								}
 							>
-								<span className="num">
-									{active && playing ? <AudioLines size={17} /> : i + 1}
-								</span>
-								<Cover n={t.art} />
+								<TrackLead
+									number={i + 1}
+									art={t.art}
+									running={active && playing}
+								/>
 								<span className="meta">
 									<strong>{t.name}</strong>
 									<small>{t.artist}</small>
@@ -671,18 +717,17 @@ function App({ data: initialData, account, logout, setAccount }) {
 								}
 								key={id}
 								onContextMenu={(e) => options(e, id)}
+								aria-label={format(
+									current.id === id && playing ? "pauseItem" : "playItem",
+									{ name: t.name + " · " + t.artist },
+								)}
 								onClick={() => select(id, fav)}
 							>
-								<Cover n={t.art} />
+								<TrackLead art={t.art} running={current.id === id && playing} />
 								<span className="meta">
 									<strong>{t.name}</strong>
 									<small>{t.artist}</small>
 								</span>
-								{current.id === id && playing ? (
-									<AudioLines className="accent indicator" size={18} />
-								) : (
-									<Play size={16} fill="currentColor" className="onhover" />
-								)}
 							</button>
 						);
 					})}
@@ -999,7 +1044,16 @@ function App({ data: initialData, account, logout, setAccount }) {
 			</form>
 		);
 		return (
-			<aside className={"drawer " + (panel === "lyrics" ? "lyricsDrawer" : "")}>
+			<aside
+				className={
+					"drawer " +
+					(panel === "lyrics"
+						? "lyricsDrawer"
+						: panel === "settings"
+							? "settingsDrawer"
+							: "")
+				}
+			>
 				<Title right={<Icon icon={X} label={ui.close} onClick={close} />}>
 					{titles[panel]}
 				</Title>
@@ -1104,41 +1158,20 @@ function App({ data: initialData, account, logout, setAccount }) {
 					</>
 				)}
 				{panel === "settings" && (
-					<>
-						<LanguageSelect />
-						<Appearance />
-						{account.canSave ? (
-							<label className="rememberSetting">
-								<input
-									type="checkbox"
-									checked={account.remembered}
-									disabled={saving}
-									onChange={(e) => remember(e.target.checked)}
-								/>
-								{ui.remember}
-							</label>
-						) : (
-							<p>{ui.sessionOnly}</p>
-						)}
-
-						<button className="link" onClick={() => setDense(!dense)}>
-							<SlidersHorizontal />
-							{ui.compact} {dense && <Check size={18} />}
-						</button>
-						<dl className="sourceInfo">
-							<div>
-								<dt>{ui.server}</dt>
-								<dd>Navidrome</dd>
-							</div>
-							{current.format && (
-								<div>
-									<dt>{ui.trackFormat}</dt>
-									<dd>{current.format.toUpperCase()}</dd>
-								</div>
-							)}
-						</dl>
-						{syncError && <p role="status">{ui.syncError}</p>}
-					</>
+					<Preferences
+						{...{
+							account,
+							remember,
+							saving,
+							syncError,
+							dense,
+							setDense,
+							hidden,
+							setHidden,
+						}}
+						format={current.format}
+						sections={sidebarSections}
+					/>
 				)}
 			</aside>
 		);
@@ -1206,7 +1239,10 @@ function App({ data: initialData, account, logout, setAccount }) {
 					onTimeUpdate={() => {
 						setElapsed(audio.current.currentTime);
 					}}
-					onPlaying={() =>
+					onPause={() => window.sawn.playback(null)}
+					onSeeked={publishTrack}
+					onPlaying={() => {
+						publishTrack();
 						setHistory((h) =>
 							h[0] === current.id
 								? h
@@ -1214,10 +1250,14 @@ function App({ data: initialData, account, logout, setAccount }) {
 										0,
 										100,
 									),
-						)
-					}
-					onEnded={() => next(1, true)}
+						);
+					}}
+					onEnded={() => {
+						window.sawn.playback(null);
+						next(1, true);
+					}}
 					onError={() => {
+						window.sawn.playback(null);
 						notify(ui.playFailed);
 						setPlaying(false);
 					}}
@@ -1233,57 +1273,66 @@ function App({ data: initialData, account, logout, setAccount }) {
 						<span className="musicword">music</span>
 					</button>
 					<nav>
-						{nav.map(([p, I]) => (
-							<button
-								title={ui[p]}
-								className={"link " + (page === p ? "selected" : "")}
-								key={p}
-								onClick={() => go(p)}
-							>
-								<I
-									size={21}
-									fill={
-										(p === "home" && page === p) || p === "fav"
-											? "currentColor"
-											: "none"
-									}
-								/>
-								<span>{ui[p]}</span>
-							</button>
-						))}
+						{nav
+							.filter(([p]) => !hidden.includes(p))
+							.map(([p, I]) => (
+								<button
+									title={ui[p]}
+									className={"link " + (page === p ? "selected" : "")}
+									key={p}
+									onClick={() => go(p)}
+								>
+									<I
+										size={21}
+										fill={
+											(p === "home" && page === p) || p === "fav"
+												? "currentColor"
+												: "none"
+										}
+									/>
+									<span>{ui[p]}</span>
+								</button>
+							))}
 					</nav>
-					<div className="divider" />
-					<div className="playlisthead">
-						<b>{ui.playlists}</b>
-						<Icon
-							label={ui.createPlaylist}
-							icon={Plus}
-							size={19}
-							onClick={() => {
-								setPicked(null);
-								togglePanel("create");
-							}}
-						/>
-					</div>
-					<div className="playlists">
-						{lists.map((l, i) => (
-							<button
-								key={i}
-								hidden={l.hidden}
-								title={l.title}
-								className={"link " + (page === "list/" + i ? "selected" : "")}
-								onClick={() => go("list/" + i)}
-							>
-								<Cover n={l.cover || all[l.ids[0]]?.art} />
-								<span className="meta">
-									<strong>{l.title}</strong>
-									<small>
-										{quantity("trackCount", l.count ?? l.ids.length)}
-									</small>
-								</span>
-							</button>
-						))}
-					</div>
+					{!hidden.includes("playlists") && (
+						<>
+							{" "}
+							<div className="divider" />
+							<div className="playlisthead">
+								<b>{ui.playlists}</b>
+								<Icon
+									label={ui.createPlaylist}
+									icon={Plus}
+									size={19}
+									onClick={() => {
+										setPicked(null);
+										togglePanel("create");
+									}}
+								/>
+							</div>
+							<div className="playlists">
+								{lists.map((l, i) => (
+									<button
+										key={i}
+										hidden={l.hidden}
+										title={l.title}
+										className={
+											"link " + (page === "list/" + i ? "selected" : "")
+										}
+										onClick={() => go("list/" + i)}
+									>
+										<Cover n={l.cover || all[l.ids[0]]?.art} />
+										<span className="meta">
+											<strong>{l.title}</strong>
+											<small>
+												{quantity("trackCount", l.count ?? l.ids.length)}
+											</small>
+										</span>
+									</button>
+								))}
+							</div>
+						</>
+					)}
 				</aside>
 				<header>
 					<div className="row tools">

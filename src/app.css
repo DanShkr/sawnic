@@ -603,21 +603,10 @@ h2 {
 }
 .quick .meta {
 	flex: 1;
-	padding-right: 24px;
+	padding-right: 10px;
 }
 .quick:hover {
 	background: #343436;
-}
-.onhover,
-.indicator {
-	position: absolute;
-	right: 12px;
-}
-.onhover {
-	opacity: 0;
-}
-.quick:hover .onhover {
-	opacity: 1;
 }
 .playing strong,
 .active strong,
@@ -1098,10 +1087,6 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 	}
 	.quick .art {
 		width: 51px;
-	}
-	.indicator,
-	.onhover {
-		display: none;
 	}
 	.favorites {
 		gap: 10px;
@@ -1624,26 +1609,6 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 	outline: 2px solid var(--ink);
 	outline-offset: 3px;
 }
-.rememberSetting {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	font-size: 14px;
-	padding: 13px;
-	border-top: 1px solid var(--line);
-	cursor: pointer;
-}
-.rememberSetting input {
-	width: 17px;
-	height: 17px;
-	margin: 0;
-	padding: 0;
-	accent-color: var(--active);
-}
-.drawer .rememberSetting input {
-	width: 17px;
-	padding: 0;
-}
 .albumFilters {
 	display: flex;
 	align-items: center;
@@ -1962,4 +1927,286 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 .sourceInfo dd {
 	margin: 0;
 	font-weight: 500;
+}
+
+/* Playback controls share the existing track button and keyboard focus. */
+.trackLead {
+	display: flex;
+	align-items: center;
+	position: relative;
+	flex: none;
+	gap: 12px;
+}
+.trackAction {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	pointer-events: none;
+	border-radius: 5px;
+}
+.quick .trackAction {
+	border-radius: 7px 0 0 7px;
+}
+.trackGlyph,
+.trackAction .equalizer {
+	grid-area: 1 / 1;
+}
+.trackGlyph {
+	opacity: 0;
+}
+.equalizer {
+	height: 17px;
+	display: flex;
+	align-items: flex-end;
+	gap: 2px;
+	color: var(--active);
+}
+.equalizer i {
+	height: 100%;
+	width: 3px;
+	background: currentColor;
+	border-radius: 2px;
+	transform-origin: bottom;
+	animation: levels 0.66s ease-in-out infinite alternate;
+}
+.equalizer i:nth-child(2) {
+	animation-duration: 0.42s;
+	animation-delay: -0.1s;
+}
+.equalizer i:nth-child(3) {
+	animation-duration: 0.55s;
+	animation-delay: -0.35s;
+}
+.equalizer i:nth-child(4) {
+	animation-duration: 0.47s;
+	animation-delay: -0.26s;
+}
+@keyframes levels {
+	0% {
+		transform: scaleY(0.21);
+	}
+	40% {
+		transform: scaleY(0.9);
+	}
+	65% {
+		transform: scaleY(0.43);
+	}
+	100% {
+		transform: scaleY(1);
+	}
+}
+.track:is(:hover, :has(.trackmain:focus-visible)) .trackGlyph,
+.quick:is(:hover, :focus-visible) .trackGlyph {
+	opacity: 1;
+}
+.track:is(:hover, :has(.trackmain:focus-visible)) .equalizer,
+.quick:is(:hover, :focus-visible) .equalizer,
+.track:is(:hover, :has(.trackmain:focus-visible)) .num,
+.track:has(.equalizer) .num {
+	visibility: hidden;
+}
+.trackLead .trackAction {
+	color: white;
+}
+.trackLead:has(.equalizer) .trackAction,
+.quick:is(:hover, :focus-visible) .trackAction,
+.track:is(:hover, :has(.trackmain:focus-visible)) .trackAction {
+	background: #0009;
+}
+.trackLead .equalizer {
+	color: var(--accent);
+}
+@container (min-width: 551px) {
+	.tracks:not(.mini, .queue) .numbered .trackAction {
+		width: 31px;
+		background: none;
+		color: var(--ink);
+	}
+	.tracks:not(.mini, .queue) .numbered .equalizer {
+		color: var(--active);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.equalizer i:nth-child(odd) {
+		height: 52%;
+	}
+}
+/* Preferences */
+.drawer.settingsDrawer {
+	width: min(498px, 100%);
+	padding: 24px;
+}
+.prefTabs {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	padding: 4px;
+	gap: 2px;
+	border-radius: 13px;
+	background: var(--base);
+	margin: 18px 0;
+}
+.prefTabs button {
+	display: grid;
+	gap: 6px;
+	justify-items: center;
+	align-content: center;
+	color: var(--muted);
+	padding: 11px 1px;
+	border-radius: 10px;
+	font-size: 12px;
+	font-weight: 520;
+	letter-spacing: -0.02em;
+}
+.prefTabs [aria-selected="true"] {
+	color: var(--ink);
+	background: var(--surface);
+	box-shadow: 0 2px 6px #0001;
+}
+.prefTabs [aria-selected="true"] svg {
+	color: var(--active);
+}
+.prefBody .language {
+	padding: 10px 4px 16px;
+}
+.prefToggle {
+	display: flex;
+	gap: 11px;
+	padding: 15px 4px;
+	border-top: 1px solid var(--line);
+	align-items: center;
+	cursor: pointer;
+	font-size: 14px;
+	font-weight: 500;
+}
+.prefToggle > span {
+	flex: 1;
+}
+.prefToggle small,
+.prefBody .prefHint,
+.discordConfig small {
+	white-space: normal;
+	line-height: 1.5;
+	margin-top: 4px;
+}
+.prefToggle > svg {
+	color: var(--muted);
+}
+.prefBody .prefHint {
+	margin: 0 4px 16px;
+}
+.drawer.settingsDrawer .prefToggle input {
+	appearance: none;
+	flex: none;
+	width: 38px;
+	height: 22px;
+	border: 0;
+	border-radius: 30px;
+	background: color-mix(in srgb, var(--muted) 55%, transparent);
+	cursor: pointer;
+	padding: 3px;
+	margin: 0;
+}
+.drawer.settingsDrawer .prefToggle input:checked {
+	background: var(--active);
+}
+.prefToggle input:before {
+	display: block;
+	content: "";
+	border-radius: 50%;
+	width: 16px;
+	height: 16px;
+	background: white;
+	box-shadow: 0 1px 3px #0003;
+	transition: transform 0.15s;
+}
+.prefToggle input:checked:before {
+	transform: translateX(16px);
+}
+.prefToggle input:disabled {
+	opacity: 0.55;
+}
+.prefTabs button:focus-visible,
+.prefToggle input:focus-visible,
+.discordConfig input:focus-visible {
+	outline: 2px solid var(--active);
+	outline-offset: 3px;
+}
+.prefBody .appearance {
+	padding: 4px 4px 22px;
+}
+.prefBody .swatches {
+	justify-content: flex-start;
+	gap: 24px;
+}
+.prefBody .swatchLabel {
+	margin: 26px 0 14px;
+}
+.prefBody .sourceInfo {
+	margin: 8px 4px;
+}
+.resetNav,
+.portalLink {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	color: var(--active);
+	font-size: 14px;
+	margin: 14px 4px;
+	font-weight: 500;
+}
+.discordConfig {
+	display: grid;
+	gap: 10px;
+	border-top: 1px solid var(--line);
+	padding: 20px 4px;
+}
+.discordConfig label {
+	font-size: 14px;
+	font-weight: 500;
+}
+.discordConfig input {
+	margin-top: 8px;
+	font-variant-numeric: tabular-nums;
+}
+.discordConfig .primary {
+	justify-self: start;
+}
+.discordConfig .portalLink {
+	margin: 0;
+}
+.discordConfig .discordState {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 0;
+	color: var(--ink);
+}
+.discordState:before {
+	content: "";
+	width: 7px;
+	height: 7px;
+	border-radius: 10px;
+	background: var(--muted);
+	flex: none;
+}
+.discordState:is(.ready, .sharing):before {
+	background: #35bf7e;
+}
+.discordState:is(.waiting, .connecting):before {
+	background: #e5a331;
+}
+.discordState.rejected:before {
+	background: #ed5b5b;
+}
+@media (max-height: 700px) {
+	.drawer.settingsDrawer {
+		padding: 14px 22px;
+	}
+	.prefToggle {
+		padding: 10px 4px;
+	}
+	.prefTabs {
+		margin: 10px 0;
+	}
 }

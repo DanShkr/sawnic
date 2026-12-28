@@ -1,0 +1,147 @@
+import { app, Tray, Menu, nativeImage, shell } from "electron";
+import { readFileSync, writeFileSync, renameSync } from "node:fs";
+import path from "node:path";
+import { startupManager } from "./startup.mjs";
+import { DiscordPresence, validAppId } from "./discord.mjs";
+
+const portal = "https://discord.com/developers/applications";
+const defaults = { closeToTray: true, discord: false, appId: "" };
+function readPreferences(file) {
+	try {
+		const saved = JSON.parse(readFileSync(file, "utf8"));
+		return {
+			closeToTray: saved.closeToTray !== false,
+			discord: saved.discord === true && validAppId(saved.appId),
+			appId: validAppId(saved.appId) ? saved.appId : "",
+		};
+	} catch {
+		return defaults;
+	}
+}
+
+export function desktopIntegration(win, handle, icon) {
+	const file = path.join(app.getPath("userData"), "desktop.json");
+	const startup = startupManager(app);
+	let prefs = readPreferences(file);
+	let quitting = false,
+		tray,
+		language = "en";
+	const presence = new DiscordPresence((status) => {
+		if (!win.isDestroyed()) win.webContents.send("discord-status", status);
+	});
+	const show = () => {
+		if (win.isMinimized()) win.restore();
+		win.show();
+		win.focus();
+	};
+	function trayMenu() {
+		if (!tray) return;
+		const ru = language === "ru";
+		tray.setContextMenu(
+			Menu.buildFromTemplate([
+				{ label: ru ? "Открыть Sawn Music" : "Open Sawn Music", click: show },
+				{ type: "separator" },
+				{ label: ru ? "Выйти" : "Quit", click: () => app.quit() },
+			]),
+		);
+	}
+	try {
+		const size = process.platform === "darwin" ? 18 : 32;
+		tray = new Tray(
+			nativeImage.createFromPath(icon).resize({ width: size, height: size }),
+		);
+		tray.setToolTip("Sawn Music");
+		tray.on("click", show);
+		trayMenu();
+	} catch {
+		tray?.destroy();
+		tray = null;
+	}
+	win.on("close", (event) => {
+		if (!quitting && prefs.closeToTray && tray && !tray.isDestroyed()) {
+			event.preventDefault();
+			win.hide();
+		}
+	});
+	win.on("query-session-end", () => {
+		quitting = true;
+	});
+	win.webContents.on("before-input-event", (event, input) => {
+		if (
+			input.type === "keyDown" &&
+			input.key.toLowerCase() === "q" &&
+			(input.control || input.meta)
+		) {
+			event.preventDefault();
+			app.quit();
+		}
+	});
+	win.webContents.on("render-process-gone", () => presence.update(null));
+	win.webContents.on("did-start-loading", () => presence.update(null));
+	app.on("second-instance", (_, argv) => {
+		if (!argv.includes("--autostart")) show();
+	});
+	app.on("activate", show);
+	app.on("before-quit", () => {
+		quitting = true;
+		presence.disconnect();
+	});
+	app.on("will-quit", () => tray?.destroy());
+	process.once("SIGTERM", () => app.quit());
+	const info = () => ({
+		...prefs,
+		autostart: startup.enabled(),
+		trayAvailable: Boolean(tray),
+		status: presence.status,
+	});
+	handle("desktop-info", info);
+	handle("desktop-language", (lang) => {
+		language = lang === "ru" ? "ru" : "en";
+		trayMenu();
+	});
+	handle("discord-portal", () => shell.openExternal(portal));
+	handle("desktop-update", (patch) => {
+		if (typeof patch.autostart === "boolean") {
+			startup.set(patch.autostart);
+			if (startup.enabled() !== patch.autostart) throw new Error("storage");
+			return info();
+		}
+		const next = { ...prefs };
+		if (typeof patch.closeToTray === "boolean")
+			next.closeToTray = patch.closeToTray;
+		if (typeof patch.discord === "boolean") next.discord = patch.discord;
+		if (patch.appId !== undefined) {
+			if (patch.appId !== "" && !validAppId(patch.appId))
+				throw new Error("api");
+			next.appId = patch.appId;
+		}
+		if (next.discord && !next.appId) throw new Error("api");
+		writeFileSync(file + ".tmp", JSON.stringify(next), { mode: 0o600 });
+		renameSync(file + ".tmp", file);
+		prefs = next;
+		presence.configure(prefs.discord ? prefs.appId : null);
+		return info();
+	});
+	handle("playback", (track) => {
+		if (!track) {
+			presence.update(null);
+			return;
+		}
+		if (typeof track.title !== "string" || typeof track.artist !== "string")
+			throw new Error("api");
+		presence.update({
+			title: track.title,
+			artist: track.artist,
+			start: track.start,
+			duration: track.duration,
+		});
+	});
+	presence.configure(prefs.discord ? prefs.appId : null);
+	return {
+		ready: () => {
+			if (!process.argv.includes("--autostart") || !tray || !prefs.closeToTray)
+				show();
+		},
+		clear: () => presence.update(null),
+	};
+}
