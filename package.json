@@ -2,6 +2,7 @@
 	"name": "sawnic",
 	"version": "0.5.1",
 	"private": true,
+	"license": "GPL-3.0-only",
 	"type": "module",
 	"scripts": {
 		"build": "node build.mjs",
@@ -36,6 +37,7 @@
 			"assets/icon.ico",
 			"assets/*txt"
 		],
+		"extraResources": ["LICENSE", "NOTICE", "TRADEMARKS.md"],
 		"asar": true,
 		"npmRebuild": false,
 		"linux": {

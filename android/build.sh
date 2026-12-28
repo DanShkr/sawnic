@@ -13,6 +13,7 @@ b=$(mktemp -d "$PWD/.build/android.XXXXXX")
 mkdir -p "$b"/{assets,classes,dex,res/drawable-nodpi}
 cp -R android/res/. "$b/res/"
 cp assets/icon.png "$b/res/drawable-nodpi/icon.png"
+cp LICENSE NOTICE TRADEMARKS.md "$b/assets/"
 cp assets/*woff2 assets/disc.svg assets/*txt android/{index.html,mobile.css} "$b/assets/"
 node_modules/.bin/esbuild android/mobile.jsx --bundle --target=chrome100 --minify --jsx=automatic --outfile="$b/assets/mobile.js"
 # Reuse the desktop logo so its accent and grooves follow the theme.

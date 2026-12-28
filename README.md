@@ -151,13 +151,19 @@ To build the APK on Linux, install the desktop dependencies with `npm ci`, set `
 
 ### Publishing a release
 
-Use the tag `v` followed by the version in `package.json`. Upload all four packages, the Windows block map and the generated `latest.yml` and `latest-linux.yml` files from the same build. Verify the file hashes and attach `SHA256SUMS.txt`. Mark the release as latest when publishing. Keep the original filenames.
+Use the tag `v` followed by the version in `package.json`. Upload all four packages, the Windows block map and the generated `latest.yml` and `latest-linux.yml` files from the same build. Verify the file hashes and attach `SHA256SUMS.txt`. Mark the release as latest when publishing. Keep the original filenames. Link to the corresponding source code and build instructions for that tag next to the downloads.
 
 ## Localization
 
 English is the default. Choose Russian at sign-in, in **Settings → General** on desktop or in **Settings** on Android. Track titles and artist names appear as supplied by the server.
 
 To add a language, use [en.js](src/locales/en.js) as a template, register the new dictionary in [i18n.js](src/i18n.js) and run `npm test` to check translations, placeholders and plural forms.
+
+## License
+
+Sawnic is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). See [NOTICE](NOTICE) for copyright and source information. Third-party components retain their own licenses.
+
+You can fork, modify and distribute Sawnic under the GPL. If you publish a modified app, give it a distinct name and icon. The [name and logo policy](TRADEMARKS.md) explains how to credit Sawnic and identify unofficial builds.
 
 ## Credits
 
