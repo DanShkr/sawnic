@@ -1965,14 +1965,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 									key={p}
 									onClick={() => go(p)}
 								>
-									<I
-										size={21}
-										fill={
-											(p === "home" && page === p) || p === "fav"
-												? "currentColor"
-												: "none"
-										}
-									/>
+									<I size={21} />
 									<span>{ui[p]}</span>
 								</button>
 							))}
