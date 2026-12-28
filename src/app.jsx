@@ -1,6 +1,6 @@
 import { Preferences, usePreference } from "./preferences";
 import { LocaleProvider, useLocale } from "./locale";
-import { Session } from "./session";
+import { Brand, Session } from "./session";
 import { useContext, createContext, useMemo } from "react";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -1268,7 +1268,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 						className="brand"
 						onClick={() => go("home")}
 					>
-						<span className="wordmark">Sawnic</span>
+						<Brand />
 					</button>
 					<nav>
 						{nav

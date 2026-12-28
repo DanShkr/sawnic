@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Sawnic">
- <polygon fill="#ff6018" points="
+<svg id="sawnic-disc" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Sawnic">
+ <polygon class="disc-accent" fill="#ff6018" points="
    140,7 132,36
    222.05,50.93 195.88,65.77
    249,140 220,132
@@ -9,10 +9,10 @@
    7,116 36,124
    50.93,33.95 65.77,60.12"/>
  <circle cx="128" cy="128" r="83" fill="#141317"/>
- <g stroke="#ff8546" stroke-width="7.5" stroke-linecap="round" fill="none">
+ <g class="disc-grooves" stroke="#ff8546" stroke-width="7.5" stroke-linecap="round" fill="none">
   <path d="M61 128 A67 67 0 0 1 108 64.06 M148 191.94 A67 67 0 0 0 195 128"/>
   <path d="M77 128 A51 51 0 0 1 113 79.26 M143 176.74 A51 51 0 0 0 179 128"/>
  </g>
- <circle cx="128" cy="128" r="34" fill="#ff6018"/>
+ <circle cx="128" cy="128" r="34" class="disc-accent" fill="#ff6018"/>
  <circle cx="128" cy="128" r="11.5" fill="#141317"/>
 </svg>

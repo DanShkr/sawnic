@@ -153,19 +153,20 @@ footer,
 	align-items: center;
 	padding: 0 12px;
 	flex-shrink: 0;
-}
-.brand {
 	font:
 		740 23px / 1 Zalando,
 		sans-serif;
 	letter-spacing: -0.95px;
-	align-items: center;
 	white-space: nowrap;
 }
-.brand:before {
-	content: "";
-	align-self: center;
-	background: url("disc.svg") center / contain no-repeat;
+.disc-accent {
+	fill: var(--accent);
+}
+.disc-grooves {
+	stroke: color-mix(in srgb, var(--accent), white 20%);
+}
+.brandDisc {
+	flex-shrink: 0;
 	width: 27px;
 	height: 27px;
 	margin-right: 8px;
@@ -179,7 +180,7 @@ footer,
 .login .brand {
 	font-size: 29px;
 }
-.login .brand:before {
+.login .brandDisc {
 	width: 34px;
 	height: 34px;
 }
@@ -994,7 +995,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 		justify-content: center;
 		margin-inline: 0;
 	}
-	.compact .brand:before {
+	.compact .brandDisc {
 		margin: 0;
 		width: 32px;
 		height: 32px;

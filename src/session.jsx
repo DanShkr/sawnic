@@ -3,6 +3,16 @@ import { useEffect, useState } from "react";
 import { ArrowRight, LoaderCircle } from "lucide-react";
 import { catalog } from "./library";
 const api = window.sawnic;
+export function Brand() {
+	return (
+		<>
+			<svg className="brandDisc" aria-hidden="true">
+				<use href="#sawnic-disc" />
+			</svg>
+			<span className="wordmark">Sawnic</span>
+		</>
+	);
+}
 export function Session({ Player }) {
 	const { ui, format, number } = useLocale();
 	const [account, setAccount] = useState({}),
@@ -75,7 +85,7 @@ export function Session({ Player }) {
 			<div className="login">
 				<LanguageSelect />
 				<div className="brand">
-					<span className="wordmark">Sawnic</span>
+					<Brand />
 				</div>
 				{busy ? (
 					<div className="wait">
