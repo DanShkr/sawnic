@@ -1,6 +1,7 @@
-import { AudioLines } from "lucide-react";
+import { AudioLines, Moon, ChevronDown } from "lucide-react";
+import { SleepPanel } from "./sleep";
 import { bands, presets } from "./sound";
-import { UpdateSettings } from "./updates";
+import { AppVersion, UpdateSettings } from "./updates";
 import { useEffect, useRef, useState } from "react";
 import {
 	PanelsTopLeft,
@@ -150,6 +151,8 @@ export function Preferences({
 	setReportStats,
 	files,
 	sound,
+	sleep,
+	countdown,
 	startPage,
 	startPages,
 	setStartPage,
@@ -164,6 +167,7 @@ export function Preferences({
 		[error, setError] = useState(false);
 	const [draft, setDraft] = useState("");
 	const tabsRef = useRef(null);
+	const timerRef = useRef(null);
 	useEffect(() => {
 		let mounted = true;
 		window.sawnic
@@ -233,12 +237,32 @@ export function Preferences({
 			</div>
 			<div
 				role="tabpanel"
+				key={tab}
 				className="prefBody"
 				id="pref-body"
 				aria-labelledby={"tab-" + tab}
 			>
 				{error && <p role="alert">{ui.prefFailed}</p>}
-				{tab === "sound" && <SoundSettings {...sound} />}
+				{tab === "sound" && (
+					<>
+						<details className="sleepSetting" ref={timerRef}>
+							<summary>
+								<Moon size={18} />
+								{ui.sleepTimer}
+								<span>{sleep.active ? countdown : ui.fadeOff}</span>
+								<ChevronDown size={16} />
+							</summary>
+							<SleepPanel
+								sleep={sleep}
+								countdown={countdown}
+								close={() => {
+									timerRef.current.open = false;
+								}}
+							/>
+						</details>
+						<SoundSettings {...sound} />
+					</>
+				)}
 				{tab === "general" && (
 					<>
 						<LanguageSelect />
@@ -331,6 +355,7 @@ export function Preferences({
 							)}
 						</dl>
 						{syncError && <p role="status">{ui.syncError}</p>}
+						<AppVersion />
 					</>
 				)}
 				{tab === "appearance" && (

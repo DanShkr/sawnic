@@ -27,7 +27,10 @@ export function Session({ Player }) {
 		if (session.restoreFailed) setError("restoreFailed");
 		if (session.user) {
 			const result = await api.load();
-			setData(catalog(offlineLibrary(session, result)));
+			setData({
+				...catalog(offlineLibrary(session, result)),
+				cached: result.cached,
+			});
 		}
 		setBusy(false);
 	}
@@ -79,7 +82,7 @@ export function Session({ Player }) {
 			/>
 		);
 	return (
-		<div className="signin">
+		<div className={busy ? "signin restoring" : "signin"}>
 			<div className="login">
 				<LanguageSelect />
 				<div className="brand">

@@ -27,3 +27,25 @@ export function duration(ids, tracks, lang) {
 		unitDisplay: "long",
 	}).format(minutes || Math.round(seconds));
 }
+
+// A stream may still be playing after a scan removes its library entry.
+export function playingTrack(db, remote, retained) {
+	if (!db || !remote) return;
+	const id = db.toIds([remote])[0];
+	if (id != null) return db.library[id];
+	const song = retained || db.library.find((t) => t.remote === remote);
+	return song && { ...song, removed: true };
+}
+
+export function refreshPages(pages, db) {
+	const active = new Set(db.ids);
+	return pages.map((page) => {
+		if (page.key === "album") {
+			const ids = db.group(page.record);
+			return ids.length ? { ...page, ids, record: ids[0] } : { key: "albums" };
+		}
+		return page.ids
+			? { ...page, ids: page.ids.filter((id) => active.has(id)) }
+			: page;
+	});
+}

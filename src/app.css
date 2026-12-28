@@ -750,8 +750,11 @@ input[type="range"] {
 	cursor: pointer;
 	height: 17px;
 	appearance: none;
-	background:
-		linear-gradient(to right, var(--bar) var(--value), #ffffff30 var(--value))
+	background: linear-gradient(
+			to right,
+			var(--bar) var(--value),
+			#ffffff30 var(--value)
+		)
 		no-repeat center / 100% 4px;
 	border-radius: 12px;
 	min-width: 0;
@@ -1587,7 +1590,8 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 	padding: 10px 12px 16px;
 }
 .themes {
-	display: flex;
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
 	border-radius: 12px;
 	padding: 4px;
 	background: var(--base);
@@ -1623,8 +1627,8 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 	padding: 3px;
 }
 .swatches button {
-	height: 28px;
-	width: 28px;
+	height: 32px;
+	width: 32px;
 	border-radius: 50%;
 	display: grid;
 	place-items: center;
@@ -1905,7 +1909,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 		.search,
 		.language select,
 		.login input:not([type="checkbox"]),
-		.drawer input
+		.drawer input:where(:not([type="checkbox"],[type="range"]))
 	) {
 	background: #fff;
 	border: 1px solid var(--stroke);
@@ -2252,8 +2256,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 	height: 24px;
 	padding: 0;
 	border: none;
-	background:
-		linear-gradient(
+	background: linear-gradient(
 			to right,
 			var(--active) var(--value),
 			var(--stroke) var(--value)
@@ -2380,11 +2383,23 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 	padding: 4px 4px 22px;
 }
 .prefBody .swatches {
-	justify-content: flex-start;
-	gap: 24px;
+	display: grid;
+	grid-template-columns: repeat(5, 32px);
+	gap: 15px clamp(12px, 3vw, 26px);
 }
 .prefBody .swatchLabel {
 	margin: 26px 0 14px;
+}
+.appVersion {
+	display: block;
+	padding: 14px 0 6px;
+	text-align: center;
+	font-size: 12px;
+	line-height: 1.5;
+	letter-spacing: 0.02em;
+	color: var(--muted);
+	font-variant-numeric: tabular-nums;
+	user-select: text;
 }
 .prefBody .sourceInfo {
 	margin: 8px 4px;
@@ -2637,12 +2652,12 @@ button:is(.trackmain, .quick, .albumlink):active:not(:disabled) {
 	width: 32px;
 	background:
 		linear-gradient(
-			to top,
-			var(--stroke) var(--low),
-			var(--signal) var(--low) var(--high),
-			var(--stroke) var(--high)
-		)
-		center / 5px 100% no-repeat,
+				to top,
+				var(--stroke) var(--low),
+				var(--signal) var(--low) var(--high),
+				var(--stroke) var(--high)
+			)
+			center / 5px 100% no-repeat,
 		linear-gradient(var(--muted), var(--muted)) center / 15px 1px no-repeat;
 }
 .drawer .soundPanel input[type="range"]::-webkit-slider-thumb {
@@ -2670,8 +2685,7 @@ button:is(.trackmain, .quick, .albumlink):active:not(:disabled) {
 	height: 28px;
 	display: block;
 	margin: 6px 0;
-	background:
-		linear-gradient(
+	background: linear-gradient(
 			to right,
 			var(--active) var(--value),
 			var(--stroke) var(--value)
@@ -2829,4 +2843,144 @@ button:is(.trackmain, .quick, .albumlink):active:not(:disabled) {
 }
 .savePlaylist:hover:not(:disabled) {
 	border-color: var(--active);
+}
+
+@keyframes showSession {
+	from {
+		visibility: hidden;
+	}
+	to {
+		visibility: visible;
+	}
+}
+.signin.restoring .login {
+	animation: showSession 0s 450ms both;
+}
+
+:root[data-palette="oled"] {
+	--base: #000;
+	--panel: #000;
+	--card: #111;
+	--surface: #161616;
+	--line: #ffffff19;
+	--muted: #b7b7ba;
+}
+[data-palette="oled"] :is(footer, .drawer, .login, .lyricsDrawer) {
+	background: #000;
+}
+[data-palette="oled"] .context {
+	background: var(--surface);
+}
+:root[data-palette="linen"] {
+	--base: #f7f1e7;
+	--panel: #fffbf3;
+	--card: #fffbf3;
+	--surface: #fffbf3;
+	--muted: #6c5a4d;
+	--line: #51311720;
+	--stroke: #51311730;
+	--wash: #5835180d;
+	--ink: #32251e;
+}
+[data-palette="linen"]
+	:is(
+		.drawer,
+		.context,
+		footer,
+		.login,
+		.search,
+		.language select,
+		.login input:not([type="checkbox"]),
+		.drawer input:where(:not([type="checkbox"],[type="range"]))
+	) {
+	background: var(--surface);
+}
+
+.sleepSetting {
+	border-bottom: 1px solid var(--stroke);
+	padding: 0 4px;
+}
+.sleepSetting[open] {
+	padding-bottom: 18px;
+}
+.sleepSetting summary {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	cursor: pointer;
+	min-height: 54px;
+	font-weight: 600;
+}
+.sleepSetting summary span {
+	margin-left: auto;
+	color: var(--muted);
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+}
+.sleepSetting summary svg:first-child {
+	color: var(--active);
+}
+.sleepSetting[open] summary svg:last-child {
+	transform: rotate(180deg);
+}
+.sleepSetting .sleepPanel input {
+	flex: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.app {
+		transition: grid-template-columns 160ms ease-out;
+	}
+	.rail {
+		transition: padding 160ms ease-out;
+	}
+	.drawer {
+		animation: drawerEnter 170ms cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
+	.drawer[data-leaving] {
+		animation: drawerExit 125ms ease-in forwards;
+	}
+	.context,
+	.prefBody,
+	.sleepPanel,
+	.scrim {
+		animation: surfaceEnter 135ms ease-out;
+	}
+	.context[data-leaving] {
+		animation: surfaceEnter 110ms ease-in reverse forwards;
+	}
+	.settingsDrawer .prefBody {
+		animation-duration: 145ms;
+	}
+}
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+	.rail {
+		transition:
+			transform 165ms ease-out,
+			visibility 0s 165ms;
+	}
+	.mobile .rail {
+		transition-delay: 0s;
+	}
+}
+[data-leaving] {
+	pointer-events: none;
+}
+@keyframes drawerEnter {
+	from {
+		opacity: 0;
+		transform: translateX(18px);
+	}
+}
+@keyframes drawerExit {
+	to {
+		opacity: 0;
+		transform: translateX(14px);
+	}
+}
+@keyframes surfaceEnter {
+	from {
+		opacity: 0;
+		translate: 0 5px;
+	}
 }

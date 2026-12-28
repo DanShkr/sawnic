@@ -83,7 +83,16 @@ export function LyricsPanel({ call, ui, now, seek, offline }) {
 	);
 }
 
-export function QueuePanel({ call, ui, now, db, playAt, toggle, renderTrack }) {
+export function QueuePanel({
+	call,
+	ui,
+	now,
+	db,
+	current,
+	playAt,
+	toggle,
+	renderTrack,
+}) {
 	const [items, setItems] = useState(null);
 	const active = useRef(null);
 	const centered = useRef(-1);
@@ -137,9 +146,10 @@ export function QueuePanel({ call, ui, now, db, playAt, toggle, renderTrack }) {
 					{ui.showMore}
 				</button>
 			)}
-			{items.slice(...range).map((t, i) => {
+			{items.slice(...range).map((item, i) => {
 				const at = range[0] + i,
-					selected = at === index;
+					selected = at === index,
+					t = item ?? (selected ? current : null);
 				return (
 					t && (
 						<button

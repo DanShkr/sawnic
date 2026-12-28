@@ -20,8 +20,20 @@ function attach(thumb) {
 	if (!GLib.file_test(path, GLib.FileTest.EXISTS)) return;
 	const cancel = new Gio.Cancellable();
 	let channel;
-	const bar = new St.BoxLayout({ style: "spacing: 8px; padding-top: 5px;" });
-	const wrapper = new St.Bin({ x_align: St.Align.MIDDLE, child: bar });
+	const bar = new St.BoxLayout({ style: "spacing: 0px; padding-top: 5px;" });
+	const wrapper = new St.Bin({
+		x_align: St.Align.MIDDLE,
+		reactive: true,
+		child: bar,
+	});
+	// Cinnamon recreates its window preview on each bubbled enter event.
+	// Keep crossings between buttons local while allowing real entry and exit.
+	function withinControls(_actor, event) {
+		const other = event.get_related();
+		return !!other && (other === wrapper || wrapper.contains(other));
+	}
+	wrapper.connect("enter-event", withinControls);
+	wrapper.connect("leave-event", withinControls);
 	bars.set(thumb, wrapper);
 	wrapper.connect("destroy", () => {
 		bars.delete(thumb);
@@ -40,7 +52,7 @@ function attach(thumb) {
 			track_hover: true,
 			child: symbol,
 		});
-		const base = "padding: 6px 12px; border-radius: 12px;";
+		const base = "padding: 6px 9px; border-radius: 12px;";
 		button.set_style(base);
 		button.connect("notify::hover", () =>
 			button.set_style(

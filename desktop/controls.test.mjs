@@ -54,6 +54,12 @@ test("Windows thumbnail and tray route play, pause and track commands even while
 		["Restart track", "Pause", "Next track"],
 	);
 	assert.equal(buttons[1].icon, "pause.png");
+	// Identical playback updates must not replace the controls under the cursor.
+	const previousButtons = buttons;
+	const previousMenu = menu;
+	state(true);
+	assert.strictEqual(buttons, previousButtons);
+	assert.strictEqual(menu, previousMenu);
 	menu[1].click();
 	buttons[2].click();
 	menu[0].click();

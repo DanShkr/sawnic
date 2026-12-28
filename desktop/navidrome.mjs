@@ -132,68 +132,100 @@ export class Navidrome {
 			]),
 		]);
 	}
-	async sync() {
+	restore({ revision, savedAt, tracks, meta }) {
+		this.lastRevision = revision;
+		this.catalogTime = savedAt;
+		this.playlists = meta.playlists;
+		this.metadata = meta;
+		this.lastLoad = 0;
+		return { ...meta, tracks };
+	}
+	async sync(tracks) {
 		const rev = await this.revision();
 		if (rev === null) return null;
+		// If scan details are unavailable, eventually reconcile older edits too.
+		const weak = JSON.parse(rev)[1] == null;
 		if (
-			rev === this.lastRevision &&
-			Date.now() - this.lastLoad < 15 * 60 * 1000
+			rev !== this.lastRevision ||
+			(weak && Date.now() - this.catalogTime >= 86400000)
 		)
-			return null;
-		return this.load(() => {}, rev);
+			return this.load(() => {}, rev);
+		if (Date.now() - this.lastLoad < 15 * 60 * 1000) return null;
+		if (!tracks) return this.load(() => {}, rev);
+		const before = this.metadata;
+		const meta = await this.userData(before);
+		this.lastLoad = Date.now();
+		if (JSON.stringify(before) === JSON.stringify(meta)) return null;
+		this.metadata = meta;
+		return { ...meta, tracks };
 	}
 	async load(progress = () => {}, knownRevision) {
-		const [tracks, starred, lists, recent, revision] = await Promise.all([
+		const [tracks, meta, revision] = await Promise.all([
 			this.songs(progress),
+			this.userData(this.metadata),
+			knownRevision ?? this.revision().catch(() => null),
+		]);
+		if (!tracks.length) throw new Error("empty");
+		this.lastRevision = revision;
+		this.catalogTime = this.lastLoad = Date.now();
+		this.metadata = meta;
+		return { ...meta, tracks: this.normalizeTracks(tracks) };
+	}
+	normalizeTracks(tracks) {
+		return tracks.map((t) => ({
+			remote: t.id,
+			name: t.title,
+			album: t.album,
+			artist: t.artist,
+			albumKey: t.albumId,
+			artistKey: t.artistId,
+			artistId: t.artistId,
+			replayGain: t.replayGain,
+			cover: t.coverArt || t.albumId,
+			seconds: t.duration,
+			year: t.year,
+			genre: t.genre,
+			genres: t.genres?.map((g) => g.name).filter(Boolean),
+			albumArtist: t.albumArtist,
+			plays: t.playCount,
+			played: t.played,
+			added: t.created,
+			liked: t.starred,
+			number: t.track,
+			disc: t.discNumber,
+			format: t.suffix,
+		}));
+	}
+	async userData(previous) {
+		const [starred, lists, recent] = await Promise.all([
 			this.call("getStarred2").catch(() => null),
 			this.call("getPlaylists").catch(() => null),
 			this.call("getAlbumList2", { type: "recent", size: 500 }).catch(
 				() => null,
 			),
-			knownRevision ?? this.revision().catch(() => null),
 		]);
-		if (!tracks.length) throw new Error("empty");
-		this.lastRevision = revision;
-		this.lastLoad = Date.now();
-		// A temporary failure is not an authoritative empty playlist response.
 		if (lists)
 			this.playlists = (lists.playlists?.playlist || []).map((l) =>
 				playlistInfo(l, this.account.user),
 			);
 		return {
-			starredAlbums: starred?.starred2?.album?.map((a) => a.id) || [],
-			tracks: tracks.map((t) => ({
-				remote: t.id,
-				name: t.title,
-				album: t.album,
-				artist: t.artist,
-				albumKey: t.albumId,
-				artistKey: t.artistId,
-				artistId: t.artistId,
-				replayGain: t.replayGain,
-				cover: t.coverArt || t.albumId,
-				seconds: t.duration,
-				year: t.year,
-				genre: t.genre,
-				genres: t.genres?.map((g) => g.name).filter(Boolean),
-				albumArtist: t.albumArtist,
-				plays: t.playCount,
-				played: t.played,
-				added: t.created,
-				liked: t.starred,
-				number: t.track,
-				disc: t.discNumber,
-				format: t.suffix,
-			})),
-			favIds: starred?.starred2?.song
-				?.slice()
-				.sort(
-					(a, b) => (Date.parse(b.starred) || 0) - (Date.parse(a.starred) || 0),
-				)
-				.map((t) => t.id),
+			starredAlbums: starred
+				? (starred.starred2?.album || []).map((a) => a.id)
+				: (previous?.starredAlbums ?? []),
+			favIds: starred
+				? (starred.starred2?.song || [])
+						.slice()
+						.sort(
+							(a, b) =>
+								(Date.parse(b.starred) || 0) - (Date.parse(a.starred) || 0),
+						)
+						.map((t) => t.id)
+				: previous?.favIds,
 			playlists: this.playlists ?? [],
 			playlistsUnavailable: lists === null,
-			recentAlbums: (recent?.albumList2?.album || []).map((a) => a.id),
+			recentAlbums: recent
+				? (recent.albumList2?.album || []).map((a) => a.id)
+				: (previous?.recentAlbums ?? []),
 		};
 	}
 	async media(req) {

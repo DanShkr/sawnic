@@ -41,17 +41,26 @@ export function catalog(
 	}
 	const ids = [...remote.values()];
 	const toIds = (arr) => arr.map((x) => remote.get(x)).filter((x) => x != null);
+	// Parse each timestamp once, rather than twice per sort comparison.
+	const dates = new Float64Array(library.length);
+	function newestFirst(field, selection) {
+		for (const i of selection) dates[i] = date(library[i][field]);
+		return selection.sort((a, b) => dates[b] - dates[a]);
+	}
 	const favs = favIds
 		? toIds(favIds)
-		: ids
-				.filter((i) => library[i].liked)
-				.sort((a, b) => date(library[b].liked) - date(library[a].liked));
-	const recent = ids
-		.filter((i) => date(library[i].played))
-		.sort((a, b) => date(library[b].played) - date(library[a].played))
+		: newestFirst(
+				"liked",
+				ids.filter((i) => library[i].liked),
+			);
+	const recent = newestFirst(
+		"played",
+		ids.filter((i) => library[i].played),
+	)
+		.filter((i) => dates[i])
 		.slice(0, 100);
 	const newest = unique(
-		[...ids].sort((a, b) => date(library[b].added) - date(library[a].added)),
+		newestFirst("added", [...ids]),
 		(i) => library[i].albumKey,
 	);
 	const byAlbum = new Map(newest.map((i) => [library[i].albumKey, i]));

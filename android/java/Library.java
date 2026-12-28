@@ -24,6 +24,7 @@ final class Library {
     final AudioOutput output=new AudioOutput();
     volatile Map<String,JSONObject> tracks = Collections.emptyMap();
     volatile boolean offline;
+    volatile JSONObject options;
     private static final String KEY = "sawnic.session";
     private static final SecureRandom rng = new SecureRandom();
 
@@ -41,6 +42,8 @@ final class Library {
         String profile = digest("SHA-256",server+"\n"+user);
         folder = new File(context.getFilesDir(),profile);
         prefs = context.getSharedPreferences(profile,0);
+        cache=new CatalogCache(folder,login.optBoolean("remember"));
+        options=SoundSettings.load(this);
         if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException();
     }
 
@@ -152,7 +155,7 @@ final class Library {
             .put("album",t.optString("album","—")).put("albumKey",t.isNull("albumId")?null:t.optString("albumId"))
             .put("cover",t.optString("coverArt",t.optString("albumId",""))).put("genre",t.optString("genre",""))
             .put("seconds",t.optInt("duration")).put("number",t.optInt("track")).put("disc",t.optInt("discNumber"))
-            .put("year",t.optInt("year")).put("played",t.optString("played","")).put("plays",t.optInt("playCount"))
+            .put("replayGain",t.optJSONObject("replayGain")).put("year",t.optInt("year")).put("played",t.optString("played","")).put("plays",t.optInt("playCount"))
             .put("added",t.optString("created","")).put("liked",t.isNull("starred")?"":t.optString("starred"));
     }
     File file(String id)throws Exception{return new File(folder,digest("SHA-256",id));}
@@ -172,61 +175,135 @@ final class Library {
         }
         prefs.edit().putString("recentAlbums",next.toString()).apply();
     }
-    JSONObject library(boolean allowOffline)throws Exception{
-        Map<String,JSONObject> result=new LinkedHashMap<>();
-        JSONArray playlists=new JSONArray(), saved=new JSONArray(), favIds=null;
-        JSONArray recentAlbums=new JSONArray(),starredAlbums=new JSONArray();
-        boolean disconnected=false;
+    final CatalogCache cache;
+    private Map<String,JSONObject> catalog=Collections.emptyMap();
+    private JSONObject metadata=new JSONObject();
+    private String revision;
+    private long savedAt;
+
+    private String revision()throws Exception{
+        JSONObject scan=null;
+        try{scan=api("getScanStatus").optJSONObject("scanStatus");}
+        catch(IOException e){if(!"api".equals(e.getMessage()))throw e;}
+        if(scan!=null && scan.optBoolean("scanning"))return null;
+        JSONArray signature=new JSONArray().put(scan==null?"":scan.optString("lastScan",""))
+            .put(scan==null?-1:scan.optInt("count",-1));
         try{
-            for(int offset=0;;){
-                JSONObject response=api("search3","query","","songCount","500","songOffset",""+offset,"artistCount","0","albumCount","0");
-                JSONObject page=response.optJSONObject("searchResult3");
-                JSONArray songs=page==null?null:page.optJSONArray("song");
-                if(songs==null||songs.length()==0)break;
-                int before=result.size();
-                for(int i=0;i<songs.length();i++){
-                    JSONObject t=track(songs.getJSONObject(i));
-                    result.put(t.getString("remote"),t);
-                }
-                if(before==result.size())break;
-                offset+=songs.length();
+            JSONObject data=api("getAlbumList2","type","newest","size","3").optJSONObject("albumList2");
+            JSONArray albums=data==null?null:data.optJSONArray("album");
+            if(albums!=null)for(int i=0;i<albums.length();i++){
+                JSONObject a=albums.getJSONObject(i);
+                signature.put(a.optString("id")).put(a.optString("created")).put(a.optInt("songCount"));
             }
-            try{
-                JSONObject starred=api("getStarred2").getJSONObject("starred2");
-                JSONArray albums=starred.optJSONArray("album");
-                if(albums!=null)for(int i=0;i<albums.length();i++)starredAlbums.put(albums.getJSONObject(i).getString("id"));
-                JSONArray stars=starred.optJSONArray("song");
-                if(stars!=null){
-                    favIds=new JSONArray();
-                    for(int i=0;i<stars.length();i++)favIds.put(stars.getJSONObject(i).getString("id"));
-                }
-            }catch(Exception ignored){}
-            try{
-                JSONArray recent=api("getAlbumList2","type","recent","size","100").getJSONObject("albumList2").optJSONArray("album");
-                if(recent!=null)for(int i=0;i<recent.length();i++)recentAlbums.put(recent.getJSONObject(i).getString("id"));
-            }catch(Exception ignored){}
-            try{
-                JSONArray lists=api("getPlaylists").getJSONObject("playlists").optJSONArray("playlist");
-                if(lists!=null)for(int i=0;i<lists.length();i++){
-                    JSONObject l=lists.getJSONObject(i);
-                    playlists.put(new JSONObject().put("key",l.getString("id")).put("title",l.getString("name")).put("count",l.optInt("songCount")));
-                }
-            }catch(Exception ignored){}
-        }catch(Exception e){
-            if(!allowOffline||"login".equals(e.getMessage()))throw e;
-            result.clear();disconnected=true;
+        }catch(IOException e){if(!"api".equals(e.getMessage()))throw e;}
+        return signature.toString();
+    }
+
+    private Map<String,JSONObject> songs()throws Exception{
+        Map<String,JSONObject> result=new LinkedHashMap<>();
+        for(int offset=0;;){
+            JSONObject response=api("search3","query","","songCount","500","songOffset",""+offset,"artistCount","0","albumCount","0");
+            JSONObject page=response.optJSONObject("searchResult3");
+            JSONArray songs=page==null?null:page.optJSONArray("song");
+            if(songs==null||songs.length()==0)break;
+            int before=result.size();
+            for(int i=0;i<songs.length();i++){
+                JSONObject t=track(songs.getJSONObject(i));
+                result.put(t.getString("remote"),t);
+            }
+            if(before==result.size())throw new IOException("api");
+            offset+=songs.length();
         }
+        if(result.isEmpty())throw new IOException("empty");
+        return result;
+    }
+
+    private static JSONArray ids(JSONArray items)throws JSONException{
+        JSONArray result=new JSONArray();
+        if(items!=null)for(int i=0;i<items.length();i++)result.put(items.getJSONObject(i).getString("id"));
+        return result;
+    }
+
+    private JSONObject userData()throws Exception{
+        JSONObject next=new JSONObject(metadata.toString());
+        try{
+            JSONObject stars=api("getStarred2").getJSONObject("starred2");
+            next.put("starredAlbums",ids(stars.optJSONArray("album"))).put("favIds",ids(stars.optJSONArray("song")));
+        }catch(Exception ignored){}
+        try{
+            JSONObject recent=api("getAlbumList2","type","recent","size","100").getJSONObject("albumList2");
+            next.put("recentAlbums",ids(recent.optJSONArray("album")));
+        }catch(Exception ignored){}
+        try{
+            JSONArray lists=api("getPlaylists").getJSONObject("playlists").optJSONArray("playlist");
+            JSONArray playlists=new JSONArray();
+            if(lists!=null)for(int i=0;i<lists.length();i++){
+                JSONObject l=lists.getJSONObject(i);
+                playlists.put(new JSONObject().put("key",l.getString("id")).put("title",l.getString("name")).put("count",l.optInt("songCount")));
+            }
+            next.put("playlists",playlists);
+        }catch(Exception ignored){}
+        for(String key:new String[]{"playlists","starredAlbums","recentAlbums"})
+            if(!next.has(key))next.put(key,new JSONArray());
+        return next;
+    }
+
+    JSONObject library(boolean restoring)throws Exception{
+        if(restoring){
+            if(!catalog.isEmpty())return view(false).put("cached",true);
+            Map<String,JSONObject> saved=new LinkedHashMap<>();
+            JSONObject header=cache.read(saved);
+            if(header!=null){
+                catalog=saved;
+                metadata=header.getJSONObject("meta");
+                revision=header.optString("revision",null);
+                savedAt=header.getLong("savedAt");
+                return view(false).put("cached",true);
+            }
+        }
+        try{return refresh(true);}
+        catch(Exception e){
+            if(!restoring || "login".equals(e.getMessage()))throw e;
+            return view(true);
+        }
+    }
+
+    JSONObject refresh(boolean force)throws Exception{
+        String stamp=revision();
+        if(stamp==null && !catalog.isEmpty())return null;
+        long now=System.currentTimeMillis();
+        boolean reload=force || catalog.isEmpty() || !Objects.equals(stamp,revision)
+            || (stamp!=null && new JSONArray(stamp).getString(0).isEmpty() && now-savedAt>=86400000L);
+        Map<String,JSONObject> next=reload?songs():catalog;
+        JSONObject meta=userData();
+        if(!reload && !offline && meta.toString().equals(metadata.toString()))return null;
+        long time=reload?now:savedAt;
+        cache.write(next,meta,stamp,time);
+        catalog=next;metadata=meta;revision=stamp;savedAt=time;
+        return view(false);
+    }
+
+    private JSONObject view(boolean disconnected)throws Exception{
+        Map<String,JSONObject> result=catalog;
+        JSONArray saved=new JSONArray();
         File[] files=folder.listFiles((d,name)->name.endsWith(".json"));
         if(files!=null)for(File f:files)try{
             JSONObject t=new JSONObject(new String(Files.readAllBytes(f.toPath()),UTF_8));
             String id=t.getString("remote");
-            if(file(id).length()>0){result.putIfAbsent(id,t);saved.put(id);}
+            if(file(id).length()>0){
+                if(!result.containsKey(id)){
+                    if(result==catalog)result=new LinkedHashMap<>(catalog);
+                    result.put(id,t);
+                }
+                saved.put(id);
+            }
         }catch(Exception ignored){}
         if(result.isEmpty())throw new IOException(disconnected?"offline":"empty");
         tracks=result;offline=disconnected;
-        return new JSONObject().put("user",user).put("server",server).put("downloads",saved).put("offline",offline)
-            .put("recentAlbums",recentAlbums).put("localHistory",history()).put("starredAlbums",starredAlbums)
-            .put("favIds",favIds).put("tracks",new JSONArray(result.values())).put("playlists",playlists)
+        return new JSONObject(metadata.toString()).put("user",user).put("server",server)
+            .put("downloads",saved).put("offline",offline).put("localHistory",history())
+            .put("tracks",new JSONArray(result.values()))
+            .put("options",options)
             .put("wifi",prefs.getInt("wifi",0)).put("cell",prefs.getInt("cell",128));
     }
     String stream(String id,boolean fallback)throws Exception{

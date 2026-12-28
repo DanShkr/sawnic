@@ -1,7 +1,10 @@
+import { accents, palette, themes } from "./appearance.js";
 import { useEffect, useMemo, useRef, useState, useLayoutEffect } from "react";
 import {
 	Sun,
 	Moon,
+	Eclipse,
+	Sunset,
 	Check,
 	Search,
 	ListFilter,
@@ -33,20 +36,14 @@ function save(key, value) {
 		localStorage.setItem("sawn." + key, value);
 	} catch {}
 }
-const accents = {
-	orange: ["#ff7238", "#bb400a"],
-	rose: ["#ff789b", "#b51a56"],
-	purple: ["#b79aff", "#6f3ccc"],
-	blue: ["#69adff", "#1364c5"],
-	teal: ["#52cfcd", "#037976"],
-	green: ["#5fda91", "#007b48"],
-};
-const themes = ["dark", "light"];
+const themeIcons = { dark: Moon, light: Sun, oled: Eclipse, linen: Sunset };
 function applyTheme(theme, color) {
 	const root = document.documentElement;
-	root.dataset.theme = theme;
-	root.style.setProperty("--accent", accents[color][0]);
-	root.style.setProperty("--active", accents[color][Number(theme === "light")]);
+	const selected = palette(theme, color);
+	root.dataset.theme = selected.mode;
+	root.dataset.palette = selected.name;
+	root.style.setProperty("--accent", selected.color);
+	root.style.setProperty("--active", selected.active);
 }
 const initialTheme = () => preference("theme", themes, "dark");
 const initialColor = () => preference("accent", Object.keys(accents), "orange");
@@ -63,16 +60,19 @@ export function Appearance() {
 	return (
 		<div className="appearance">
 			<div role="group" aria-label={ui.theme} className="themes">
-				{themes.map((t) => (
-					<button
-						key={t}
-						aria-pressed={t === theme}
-						onClick={() => setTheme(t)}
-					>
-						{t === "dark" ? <Moon size={16} /> : <Sun size={16} />}
-						{ui[t]}
-					</button>
-				))}
+				{themes.map((t) => {
+					const Icon = themeIcons[t];
+					return (
+						<button
+							key={t}
+							aria-pressed={t === theme}
+							onClick={() => setTheme(t)}
+						>
+							<Icon size={16} />
+							{ui[t]}
+						</button>
+					);
+				})}
 			</div>
 			<div className="swatchLabel">{ui.accent}</div>
 			<div className="swatches" role="group" aria-label={ui.accent}>

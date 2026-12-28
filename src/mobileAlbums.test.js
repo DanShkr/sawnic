@@ -48,3 +48,44 @@ test("The four home mixes keep the desktop order and use eligible tracks", () =>
 	assert.deepEqual(mixes[2].ids, [0]);
 	assert.deepEqual(mixes[3].ids, [1, 0]);
 });
+
+test("A server removal keeps the playing song reachable without restoring it to browse results", async () => {
+	const { playingTrack, refreshPages } = await import("../android/albums.js");
+	const before = catalog({
+		tracks: [
+			{ remote: "a", name: "A", albumKey: "one" },
+			{ remote: "b", name: "B", albumKey: "two" },
+			{ remote: "c", name: "C", albumKey: "two" },
+		],
+	});
+	const next = catalog(
+		{ tracks: [{ remote: "c", name: "C", albumKey: "two" }] },
+		before,
+	);
+	assert.equal(playingTrack(next, "a").name, "A");
+	assert.equal(playingTrack(next, "a").removed, true);
+	const reopened = catalog({ tracks: [{ remote: "c", name: "C" }] });
+	assert.deepEqual(playingTrack(reopened, "a", before.library[0]), {
+		...before.library[0],
+		removed: true,
+	});
+	assert.equal(playingTrack(next, "c"), next.library[2]);
+	assert.deepEqual(next.toIds(["a", "b", "c"]), [2]);
+	assert.deepEqual(
+		refreshPages(
+			[
+				{ key: "home" },
+				{ key: "album", record: 0, ids: [0] },
+				{ key: "group", ids: [0, 2, 1, 2] },
+				{ key: "album", record: 1, ids: [1, 2] },
+			],
+			next,
+		),
+		[
+			{ key: "home" },
+			{ key: "albums" },
+			{ key: "group", ids: [2, 2] },
+			{ key: "album", record: 2, ids: [2] },
+		],
+	);
+});

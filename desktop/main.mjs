@@ -190,6 +190,7 @@ async function start() {
 	handle("remember", async (enabled) => {
 		if (!client || typeof enabled !== "boolean") throw new Error("storage");
 		await saveAccount(client.account, enabled);
+		await downloads?.remember(enabled);
 		return info();
 	});
 	handle("server-status", () => client.serverStatus());
@@ -198,7 +199,7 @@ async function start() {
 	handle("download", (id, save) => downloads.change(id, save));
 	handle("lyrics", (id, artist, title) => client.lyrics(id, artist, title));
 	handle("load", async () => {
-		downloads = new Downloads(app.getPath("userData"), client);
+		downloads = new Downloads(app.getPath("userData"), client, remembered);
 		await downloads.open();
 		const data = await downloads.library(false, (n) => {
 			if (!win.isDestroyed()) win.webContents.send("progress", n);
@@ -209,6 +210,7 @@ async function start() {
 	});
 	handle("disconnect", async () => {
 		await saveAccount(null, false);
+		await downloads?.remember(false);
 		integration.clear();
 		client = undefined;
 		downloads = undefined;

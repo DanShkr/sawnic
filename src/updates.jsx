@@ -147,6 +147,13 @@ export function UpdatesProvider({ children }) {
 	);
 }
 
+export function AppVersion() {
+	const { version } = useContext(Updates);
+	return version ? (
+		<small className="appVersion">Sawnic {version}</small>
+	) : null;
+}
+
 export function UpdateSettings({ Toggle }) {
 	const { ui } = useLocale();
 	const {
@@ -155,7 +162,6 @@ export function UpdateSettings({ Toggle }) {
 		install,
 		setInstall,
 		installer,
-		version,
 		available,
 		checking,
 		check,
@@ -176,7 +182,7 @@ export function UpdateSettings({ Toggle }) {
 	return (
 		<section className="updateSettings" aria-label={ui.updates}>
 			<div className="updateHeading">
-				<strong>Sawnic {version}</strong>
+				<strong>{ui.updates}</strong>
 				<button
 					className="releaseLink"
 					onClick={() => check(true)}

@@ -17,6 +17,8 @@ import org.json.*;
 public final class MainActivity extends Activity {
     private static final String ORIGIN="https://sawnic.invalid/";
     private WebView web;
+    private Future<Object> initialLibrary;
+    private static final ExecutorService syncRequests=Executors.newSingleThreadExecutor();
     private static final ExecutorService requests=Executors.newSingleThreadExecutor();
     private static final ExecutorService lyricRequests=Executors.newSingleThreadExecutor();
     private static final ExecutorService transfers=Executors.newSingleThreadExecutor();
@@ -37,6 +39,8 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
+        // Open the account and read disk while Android initializes the WebView.
+        initialLibrary=requests.submit(()->handle("restore",new JSONObject(),Library.active));
         web=new WebView(this);
         web.setBackgroundColor(Color.rgb(16,16,18));
         android.widget.FrameLayout frame=new android.widget.FrameLayout(this);
@@ -117,10 +121,16 @@ public final class MainActivity extends Activity {
                 });
                 return;
             }
-            ("download".equals(action)?transfers:"lyrics".equals(action)?lyricRequests:requests).execute(()->{
+            ("sync".equals(action)?syncRequests:"download".equals(action)?transfers:"lyrics".equals(action)?lyricRequests:requests).execute(()->{
                 try{
                     JSONObject value=new JSONObject(body);
-                    Object result=handle(action,value,lib);
+                    Object result;
+                    if("restore".equals(action)&&initialLibrary!=null){
+                        Future<Object> boot=initialLibrary;
+                        initialLibrary=null;
+                        try{result=boot.get();}
+                        catch(ExecutionException e){throw new IOException(e.getCause().getMessage());}
+                    }else result=handle(action,value,lib);
                     reply(seq,"",result);
                 }catch(Exception e){
                     String error=String.valueOf(e.getMessage());
@@ -142,6 +152,7 @@ public final class MainActivity extends Activity {
         }
         if("logout".equals(action)){
             Library.remember(this,null);Library.active=null;
+            if(lib!=null)lib.cache.forget();
             stopService(new Intent(this,Playback.class));
             cache.evictAll();
             return null;
@@ -149,6 +160,45 @@ public final class MainActivity extends Activity {
         if(lib==null||lib!=Library.active)throw new IOException();
         String id=args.optString("id");
         switch(action){
+            case "sync":
+                JSONObject update;
+                try{update=lib.refresh(args.optBoolean("force"));}
+                catch(Exception e){lib.offline=true;throw e;}
+                if(lib!=Library.active)throw new IOException();
+                if(update!=null)runOnUiThread(()->{
+                    Playback p=Playback.instance;
+                    if(p!=null && lib==Library.active)p.reconcile(lib);
+                });
+                return update;
+            case "timer":
+                int minutes=args.getInt("minutes");
+                if(minutes< -1 || minutes>1440 || Playback.instance==null)throw new IOException();
+                runOnUiThread(()->{
+                    Playback p=Playback.instance;
+                    if(p!=null && lib==Library.active)p.sleep(minutes);
+                });
+                break;
+            case "options":
+                SoundSettings.save(lib,args);
+                runOnUiThread(()->{
+                    Playback p=Playback.instance;
+                    if(p!=null && lib==Library.active)p.updateSound();
+                });
+                break;
+            case "speed":
+                SharedPreferences.Editor edit=lib.prefs.edit();
+                {
+                    float rate=(float)args.getDouble("speed");
+                    if(!lib.tracks.containsKey(id)||!(rate>=0.5f&&rate<=2f))throw new IOException();
+                    if(rate==1f)edit.remove("speed:"+id);else edit.putFloat("speed:"+id,rate);
+                    if(args.getBoolean("preserve"))edit.putBoolean("preserve:"+id,true);else edit.remove("preserve:"+id);
+                }
+                edit.apply();
+                runOnUiThread(()->{
+                    Playback p=Playback.instance;
+                    if(p!=null && lib==Library.active)p.updateSpeed();
+                });
+                break;
             case "quality":
                 int rate=args.getInt("rate");
                 if(!Arrays.asList(0,96,128,192,256,320).contains(rate))throw new IOException();
@@ -167,9 +217,15 @@ public final class MainActivity extends Activity {
             case "queue":
                 JSONArray items=args.getJSONArray("ids");
                 List<String> order=new ArrayList<>();
-                for(int i=0;i<items.length();i++)if(lib.tracks.containsKey(items.getString(i)))order.add(items.getString(i));
-                int index=args.getInt("index");
-                if(index<0||index>=order.size())throw new IOException();
+                int requested=args.getInt("index"),mapped=-1;
+                for(int i=0;i<items.length();i++){
+                    String remote=items.getString(i);
+                    if(!lib.tracks.containsKey(remote))continue;
+                    if(i==requested)mapped=order.size();
+                    order.add(remote);
+                }
+                if(mapped<0)throw new IOException();
+                final int index=mapped;
                 runOnUiThread(()->{
                     if(lib!=Library.active)return;
                     Playback.upcoming=order;

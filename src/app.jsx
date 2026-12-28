@@ -1,5 +1,6 @@
+import { Transition } from "./Transition";
 import { PlaylistDownload } from "./PlaylistDownload";
-import { useDownloads } from "./useDownloads";
+import { useDownloads, offlineLibrary } from "./useDownloads";
 import { Fragment } from "react";
 import { useSleep, SleepPanel } from "./sleep";
 import { recommend, extendQueue, stopAutoplay } from "./radio";
@@ -262,6 +263,7 @@ function ServerStatus({ server }) {
 }
 function App({ data: initialData, account, logout, setAccount }) {
 	const [data, setData] = useState(initialData);
+	const checkOnOpen = useRef(initialData.cached);
 	const [syncError, setSyncError] = useState(false);
 	const favRevision = useRef(0);
 	const [saving, setSaving] = useState(false);
@@ -604,7 +606,25 @@ function App({ data: initialData, account, logout, setAccount }) {
 						);
 				})
 				.catch(() => {
-					if (active) setFailedList(list);
+					if (!active) return;
+					const saved = offlineLibrary(account, {
+						offline: true,
+						tracks: [...downloads].map((remote) => ({ remote })),
+					}).playlists.find((l) => l.key === list.key);
+					if (!saved) setFailedList(list);
+					else
+						setLists((prev) =>
+							prev.map((l) =>
+								l === list
+									? {
+											...l,
+											...playlistItems(data, saved.items),
+											loaded: true,
+											readonly: true,
+										}
+									: l,
+							),
+						);
 				})
 				.finally(() => {
 					if (active) setLoadingList(false);
@@ -677,6 +697,10 @@ function App({ data: initialData, account, logout, setAccount }) {
 			} finally {
 				busy = false;
 			}
+		}
+		if (checkOnOpen.current) {
+			checkOnOpen.current = false;
+			sync();
 		}
 		const timer = setInterval(sync, 60000);
 		window.addEventListener("focus", sync);
@@ -1751,6 +1775,8 @@ function App({ data: initialData, account, logout, setAccount }) {
 							setReportStats,
 							files,
 							sound: sound.settings,
+							sleep,
+							countdown,
 							startPage: initialPage,
 							startPages,
 							setStartPage,
@@ -2063,7 +2089,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 				{mobile && (
 					<button className="scrim" onClick={close} aria-label={ui.closeMenu} />
 				)}
-				{panel && sidePanel()}
+				<Transition>{panel && sidePanel()}</Transition>
 				<footer>
 					<div className="footLeft row">
 						<button
@@ -2078,26 +2104,19 @@ function App({ data: initialData, account, logout, setAccount }) {
 							</span>
 						</button>
 						{heart(current.id)}
-						<button
-							type="button"
-							className={
-								"timerButton" +
-								(sleep.active || panel === "sleep" ? " accent" : "")
-							}
-							aria-expanded={panel === "sleep"}
-							aria-label={ui.sleepTimer}
-							title={ui.sleepTimer + (sleep.active ? " · " + countdown : "")}
-							onClick={() => togglePanel("sleep")}
-						>
-							{sleep.active ? (
-								<>
-									<Moon size={16} />
-									<span>{sleep.left == null ? "–:––" : countdown}</span>
-								</>
-							) : (
-								<Ellipsis size={19} />
-							)}
-						</button>
+						{sleep.active && (
+							<button
+								type="button"
+								className="timerButton accent"
+								aria-expanded={panel === "sleep"}
+								aria-label={ui.sleepTimer}
+								title={ui.sleepTimer + " · " + countdown}
+								onClick={() => togglePanel("sleep")}
+							>
+								<Moon size={16} />
+								<span>{sleep.left == null ? "–:––" : countdown}</span>
+							</button>
+						)}
 					</div>
 					<div className="middle">
 						<div className="row controls">{controls()}</div>
@@ -2180,75 +2199,77 @@ function App({ data: initialData, account, logout, setAccount }) {
 						/>
 					</div>
 				</footer>
-				{menu && (
-					<div className="context" style={{ left: menu.x, top: menu.y }}>
-						<strong>{all[menu.id].name}</strong>
-						<button onClick={() => play([menu.id])}>
-							<Play />
-							{ui.play}
-						</button>
-						<button onClick={() => startRadio(menu.id)}>
-							<Radio size={18} />
-							{ui.startRadio}
-						</button>
-						<button onClick={() => toggleFav(menu.id)}>
-							<Heart />
-							{fav.includes(menu.id) ? ui.removeFavorite : ui.favorite}
-						</button>
-						<button
-							onClick={() => {
-								setPlayback(enqueueNext(playback, menu.id));
-								notify(ui.nextAdded);
-							}}
-						>
-							<ListMusic />
-							{ui.playNext}
-						</button>
-						<button disabled={sharing} onClick={() => copyLink(menu.id)}>
-							<Link2 />
-							<span>
-								{ui.copyLink}
-								<small>{ui.shareScope}</small>
-							</span>
-						</button>
-						<button
-							disabled={pendingFiles.has(all[menu.id].remote)}
-							onClick={() => files.toggle(library[menu.id])}
-						>
-							{downloads.has(all[menu.id].remote) ? (
-								<CircleCheck />
-							) : (
-								<Download />
-							)}
-							{pendingFiles.has(all[menu.id].remote)
-								? ui.downloading
-								: downloads.has(all[menu.id].remote)
-									? ui.removeDownload
-									: ui.download}
-						</button>
-						<button onClick={() => toggleList(menu.id)}>
-							<ListPlus />
-							{ui.add}
-						</button>
-						{list?.key && !list.readonly && menu.row != null && (
+				<Transition>
+					{menu && (
+						<div className="context" style={{ left: menu.x, top: menu.y }}>
+							<strong>{all[menu.id].name}</strong>
+							<button onClick={() => play([menu.id])}>
+								<Play />
+								{ui.play}
+							</button>
+							<button onClick={() => startRadio(menu.id)}>
+								<Radio size={18} />
+								{ui.startRadio}
+							</button>
+							<button onClick={() => toggleFav(menu.id)}>
+								<Heart />
+								{fav.includes(menu.id) ? ui.removeFavorite : ui.favorite}
+							</button>
 							<button
-								disabled={editing}
-								onClick={() =>
-									changeList("remove", list, menu.id, null, menu.row)
-								}
+								onClick={() => {
+									setPlayback(enqueueNext(playback, menu.id));
+									notify(ui.nextAdded);
+								}}
 							>
-								<Trash2 />
-								{ui.removeFromList}
+								<ListMusic />
+								{ui.playNext}
 							</button>
-						)}
-						{
-							<button onClick={() => go("album/" + menu.id)}>
-								<Disc3 />
-								{ui.goToAlbum}
+							<button disabled={sharing} onClick={() => copyLink(menu.id)}>
+								<Link2 />
+								<span>
+									{ui.copyLink}
+									<small>{ui.shareScope}</small>
+								</span>
 							</button>
-						}
-					</div>
-				)}
+							<button
+								disabled={pendingFiles.has(all[menu.id].remote)}
+								onClick={() => files.toggle(library[menu.id])}
+							>
+								{downloads.has(all[menu.id].remote) ? (
+									<CircleCheck />
+								) : (
+									<Download />
+								)}
+								{pendingFiles.has(all[menu.id].remote)
+									? ui.downloading
+									: downloads.has(all[menu.id].remote)
+										? ui.removeDownload
+										: ui.download}
+							</button>
+							<button onClick={() => toggleList(menu.id)}>
+								<ListPlus />
+								{ui.add}
+							</button>
+							{list?.key && !list.readonly && menu.row != null && (
+								<button
+									disabled={editing}
+									onClick={() =>
+										changeList("remove", list, menu.id, null, menu.row)
+									}
+								>
+									<Trash2 />
+									{ui.removeFromList}
+								</button>
+							)}
+							{
+								<button onClick={() => go("album/" + menu.id)}>
+									<Disc3 />
+									{ui.goToAlbum}
+								</button>
+							}
+						</div>
+					)}
+				</Transition>
 				{notice && (
 					<div className="toast" role="status">
 						{notice}
