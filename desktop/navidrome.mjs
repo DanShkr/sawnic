@@ -37,7 +37,7 @@ export class Navidrome {
 		return new URLSearchParams({
 			u: user,
 			v: "1.16.1",
-			c: "SawnMusic",
+			c: "Sawnic",
 			s,
 			t,
 			...args,

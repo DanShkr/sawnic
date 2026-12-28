@@ -28,7 +28,7 @@ export function catalog(
 			plays: t.plays || 0,
 			seconds: t.seconds || 0,
 			year: t.year || "",
-			url: "sawn://stream/?id=" + encodeURIComponent(t.remote),
+			url: "sawnic://stream/?id=" + encodeURIComponent(t.remote),
 			art: t.cover,
 		};
 	}

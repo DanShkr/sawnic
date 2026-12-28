@@ -82,7 +82,7 @@ export function Preferences({
 	const tabsRef = useRef(null);
 	useEffect(() => {
 		let mounted = true;
-		window.sawn
+		window.sawnic
 			.desktopInfo()
 			.then((state) => {
 				if (mounted) {
@@ -91,7 +91,7 @@ export function Preferences({
 				}
 			})
 			.catch(() => setError(true));
-		const stop = window.sawn.discordStatus((status) =>
+		const stop = window.sawnic.discordStatus((status) =>
 			setPrefs((last) => last && { ...last, status }),
 		);
 		return () => {
@@ -103,7 +103,7 @@ export function Preferences({
 		setBusy(true);
 		setError(false);
 		try {
-			setPrefs(await window.sawn.desktopUpdate(patch));
+			setPrefs(await window.sawnic.desktopUpdate(patch));
 		} catch {
 			setError(true);
 		} finally {
@@ -273,7 +273,7 @@ export function Preferences({
 							<button
 								className="portalLink"
 								onClick={() =>
-									window.sawn.discordPortal().catch(() => setError(true))
+									window.sawnic.discordPortal().catch(() => setError(true))
 								}
 							>
 								Discord Developer Portal <ExternalLink size={15} />

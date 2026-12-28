@@ -32,8 +32,8 @@ writeFileSync(
 	"dist/index.html",
 	`<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: sawn:; media-src sawn:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: sawnic:; media-src sawnic:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="disc.svg"><title>Sawn Music</title><link rel="stylesheet" href="app.css"></head>
+<link rel="icon" href="disc.svg"><title>Sawnic</title><link rel="stylesheet" href="app.css"></head>
 <body><div id="root"></div><script src="app.js"></script></body></html>`,
 );

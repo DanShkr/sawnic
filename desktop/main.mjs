@@ -7,17 +7,27 @@ import {
 	safeStorage,
 	session,
 } from "electron";
+import { existsSync } from "node:fs";
 import { readFile, writeFile, rm, rename } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { Navidrome } from "./navidrome.mjs";
 
-app.setName("Sawn Music");
-if (process.platform === "linux") app.setDesktopName("sawn-music.desktop");
-app.setAppUserModelId("space.sawn.music");
+app.setName("Sawnic");
+// Keep an existing profile intact when upgrading from the original client.
+const previousProfile = path.join(app.getPath("appData"), "Sawn Music");
+if (
+	!app.commandLine.hasSwitch("user-data-dir") &&
+	!existsSync(app.getPath("userData")) &&
+	existsSync(previousProfile)
+) {
+	app.setPath("userData", previousProfile);
+}
+if (process.platform === "linux") app.setDesktopName("sawnic.desktop");
+app.setAppUserModelId("space.sawn.sawnic");
 protocol.registerSchemesAsPrivileged([
 	{
-		scheme: "sawn",
+		scheme: "sawnic",
 		privileges: {
 			standard: true,
 			secure: true,
@@ -42,7 +52,7 @@ async function start() {
 		minWidth: 770,
 		minHeight: 580,
 		backgroundColor: "#111112",
-		title: "Sawn Music",
+		title: "Sawnic",
 		icon,
 		autoHideMenuBar: true,
 		show: false,
@@ -166,7 +176,7 @@ async function start() {
 				(t) => t.id,
 			) || [],
 	);
-	protocol.handle("sawn", async (req) => {
+	protocol.handle("sawnic", async (req) => {
 		try {
 			if (client) return await client.media(req);
 		} catch {}

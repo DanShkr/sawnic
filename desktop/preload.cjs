@@ -1,5 +1,5 @@
 const { contextBridge, ipcRenderer } = require("electron");
-contextBridge.exposeInMainWorld("sawn", {
+contextBridge.exposeInMainWorld("sawnic", {
 	desktopInfo: () => ipcRenderer.invoke("desktop-info"),
 	desktopUpdate: (patch) => ipcRenderer.invoke("desktop-update", patch),
 	desktopLanguage: (language) =>

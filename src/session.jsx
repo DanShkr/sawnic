@@ -2,7 +2,7 @@ import { LanguageSelect, useLocale } from "./locale";
 import { useEffect, useState } from "react";
 import { ArrowRight, LoaderCircle } from "lucide-react";
 import { catalog } from "./library";
-const api = window.sawn;
+const api = window.sawnic;
 export function Session({ Player }) {
 	const { ui, format, number } = useLocale();
 	const [account, setAccount] = useState({}),
@@ -75,9 +75,7 @@ export function Session({ Player }) {
 			<div className="login">
 				<LanguageSelect />
 				<div className="brand">
-					<span className="wordmark">sawn</span>
-					<span className="brandDot">.</span>
-					<span className="musicword">music</span>
+					<span className="wordmark">Sawnic</span>
 				</div>
 				{busy ? (
 					<div className="wait">

@@ -67,7 +67,7 @@ test("Запросы диапазонов для перемотки и филь�
 		});
 	});
 	const r = await client.media(
-		new Request("sawn://stream/?id=one", { headers: { Range: "bytes=2-4" } }),
+		new Request("sawnic://stream/?id=one", { headers: { Range: "bytes=2-4" } }),
 	);
 	assert.equal(r.status, 206);
 	assert.equal(r.headers.get("Content-Range"), "bytes 2-4/10");
@@ -80,7 +80,7 @@ test("Ответ с HTML вместо обложки отклоняется", as
 		() => new Response("error", { headers: { "content-type": "text/html" } }),
 	);
 	assert.equal(
-		(await client.media(new Request("sawn://cover/?id=one"))).status,
+		(await client.media(new Request("sawnic://cover/?id=one"))).status,
 		404,
 	);
 });

@@ -66,5 +66,5 @@ test("Небольшая библиотека без истории и обло�
 	assert.deepEqual(d.favs, [0]);
 	assert.deepEqual(makeMix(d, 0, [], []).ids, [0]);
 	assert.equal(makeMix(d, 2, [], []), null);
-	assert.equal(d.library[0].url, "sawn://stream/?id=a%2Fb");
+	assert.equal(d.library[0].url, "sawnic://stream/?id=a%2Fb");
 });

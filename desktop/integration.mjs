@@ -39,7 +39,7 @@ export function desktopIntegration(win, handle, icon) {
 		const ru = language === "ru";
 		tray.setContextMenu(
 			Menu.buildFromTemplate([
-				{ label: ru ? "Открыть Sawn Music" : "Open Sawn Music", click: show },
+				{ label: ru ? "Открыть Sawnic" : "Open Sawnic", click: show },
 				{ type: "separator" },
 				{ label: ru ? "Выйти" : "Quit", click: () => app.quit() },
 			]),
@@ -50,7 +50,7 @@ export function desktopIntegration(win, handle, icon) {
 		tray = new Tray(
 			nativeImage.createFromPath(icon).resize({ width: size, height: size }),
 		);
-		tray.setToolTip("Sawn Music");
+		tray.setToolTip("Sawnic");
 		tray.on("click", show);
 		trayMenu();
 	} catch {

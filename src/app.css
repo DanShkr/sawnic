@@ -176,10 +176,6 @@ footer,
 		padding-inline: 8px;
 	}
 }
-.brandDot {
-	color: var(--active);
-	margin: 0 1px;
-}
 .login .brand {
 	font-size: 29px;
 }
@@ -1001,12 +997,10 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 		width: 32px;
 		height: 32px;
 	}
-	.compact .wordmark,
-	.compact .brandDot {
+	.compact .wordmark {
 		display: none;
 	}
 	.compact .rail .link > span:not(.art),
-	.compact .musicword,
 	.compact .playlisthead b {
 		display: none;
 	}

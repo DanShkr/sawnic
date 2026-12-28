@@ -184,7 +184,7 @@ export function Lyrics({ track, elapsed, jump }) {
 	useEffect(() => {
 		let active = true;
 		setState({ loading: true });
-		window.sawn
+		window.sawnic
 			.lyrics(track.remote, track.artist, track.name)
 			.then((lyrics) => {
 				if (active) setState({ lyrics });

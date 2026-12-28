@@ -168,7 +168,7 @@ export default {
 	sidebar: "Sidebar",
 	integrations: "Integrations",
 	prefFailed: "Couldn’t save the setting. Try again.",
-	autostart: "Start Sawn Music at login",
+	autostart: "Start Sawnic at login",
 	closeToTray: "Close to system tray",
 	trayHint: "Music keeps playing. To quit, use the tray menu or Ctrl+Q.",
 	noTray: "System tray is unavailable.",

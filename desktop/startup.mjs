@@ -28,7 +28,7 @@ export function startupManager(
 		env.XDG_CONFIG_HOME || path.join(app.getPath("home"), ".config"),
 		"autostart",
 	);
-	const file = path.join(directory, "sawn-music.desktop");
+	const file = path.join(directory, "sawnic.desktop");
 	const quote = (s) =>
 		'"' +
 		s
@@ -36,7 +36,7 @@ export function startupManager(
 			.replace(/["`$\\]/g, (m) => "\\" + m)
 			.replaceAll("\\", "\\\\") +
 		'"';
-	const exec = [execPath, "--class=sawn-music", ...args].map(quote).join(" ");
+	const exec = [execPath, "--class=sawnic", ...args].map(quote).join(" ");
 	return {
 		enabled() {
 			try {
@@ -60,9 +60,9 @@ export function startupManager(
 				[
 					"[Desktop Entry]",
 					"Type=Application",
-					"Name=Sawn Music",
+					"Name=Sawnic",
 					"Exec=" + exec,
-					"StartupWMClass=sawn-music",
+					"StartupWMClass=sawnic",
 					"Terminal=false",
 					"X-GNOME-Autostart-enabled=true",
 					"",

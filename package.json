@@ -1,5 +1,5 @@
 {
-	"name": "sawn-music",
+	"name": "sawnic",
 	"version": "0.4.0",
 	"private": true,
 	"type": "module",
@@ -17,6 +17,6 @@
 		"electron": "42.6.1",
 		"esbuild": "0.28.1"
 	},
-	"productName": "Sawn Music",
+	"productName": "Sawnic",
 	"main": "desktop/main.mjs"
 }

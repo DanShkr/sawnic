@@ -18,7 +18,7 @@ test("XDG startup writes a quoted command and removes it when disabled", (t) => 
 	const dir = mkdtempSync(join(tmpdir(), "sawn-login-"));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	const manager = startupManager(
-		{ isPackaged: false, getAppPath: () => "/home/example/Sawn Music" },
+		{ isPackaged: false, getAppPath: () => "/home/example/Sawnic" },
 		{
 			platform: "linux",
 			env: { XDG_CONFIG_HOME: dir },
@@ -28,10 +28,10 @@ test("XDG startup writes a quoted command and removes it when disabled", (t) => 
 	assert.equal(manager.enabled(), false);
 	manager.set(true);
 	assert.equal(manager.enabled(), true);
-	const file = join(dir, "autostart", "sawn-music.desktop");
+	const file = join(dir, "autostart", "sawnic.desktop");
 	assert.match(
 		readFileSync(file, "utf8"),
-		/Exec="\/opt\/Test Path\/electron" "--class=sawn-music" "\/home\/example\/Sawn Music" "--autostart"/,
+		/Exec="\/opt\/Test Path\/electron" "--class=sawnic" "\/home\/example\/Sawnic" "--autostart"/,
 	);
 	manager.set(false);
 	assert.equal(manager.enabled(), false);
@@ -44,12 +44,12 @@ test("Packaged Windows startup registers the current executable", () => {
 			setLoginItemSettings: (options) => (registration = options),
 			getLoginItemSettings: () => registration,
 		},
-		{ platform: "win32", execPath: "Sawn Music.exe" },
+		{ platform: "win32", execPath: "Sawnic.exe" },
 	);
 	manager.set(true);
 	assert.deepEqual(registration, {
 		openAtLogin: true,
-		path: "Sawn Music.exe",
+		path: "Sawnic.exe",
 		args: ["--autostart"],
 	});
 	manager.set(false);

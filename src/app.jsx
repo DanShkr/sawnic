@@ -109,7 +109,7 @@ function Icon({
 function Cover({ n, cls = "" }) {
 	const [failed, setFailed] = useState(null);
 
-	const source = "sawn://cover/?id=" + encodeURIComponent(n);
+	const source = "sawnic://cover/?id=" + encodeURIComponent(n);
 	return (
 		<span aria-hidden className={"art " + cls}>
 			<Music2 size={20} />
@@ -363,7 +363,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 		const liked = !fav.includes(id);
 		pending.current.add(id);
 		try {
-			await window.sawn.star(all[id].remote, liked);
+			await window.sawnic.star(all[id].remote, liked);
 			favRevision.current++;
 			setFav((f) => (liked ? [id, ...f] : f.filter((i) => i !== id)));
 		} catch {
@@ -377,7 +377,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 		setLoadingList(false);
 		if (list?.key && !list.loaded) {
 			setLoadingList(true);
-			window.sawn
+			window.sawnic
 				.playlist(list.key)
 				.then((remoteIds) => {
 					if (active)
@@ -410,7 +410,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 			last = Date.now();
 			const atStart = favRevision.current;
 			try {
-				const fresh = await window.sawn.sync();
+				const fresh = await window.sawnic.sync();
 				if (closed) return;
 				setSyncError(false);
 				if (!fresh) return;
@@ -470,7 +470,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 	async function remember(enabled) {
 		setSaving(true);
 		try {
-			setAccount(await window.sawn.remember(enabled));
+			setAccount(await window.sawnic.remember(enabled));
 		} catch {
 			notify(ui.storageError);
 		} finally {
@@ -536,7 +536,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 	function publishTrack() {
 		const a = audio.current;
 		if (!a || a.paused || a.ended) return;
-		window.sawn.playback({
+		window.sawnic.playback({
 			title: current.name,
 			artist: current.artist,
 			start: Date.now() - a.currentTime * 1000,
@@ -545,7 +545,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 	}
 	useEffect(
 		() => () => {
-			window.sawn.playback(null);
+			window.sawnic.playback(null);
 		},
 		[],
 	);
@@ -1239,7 +1239,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 					onTimeUpdate={() => {
 						setElapsed(audio.current.currentTime);
 					}}
-					onPause={() => window.sawn.playback(null)}
+					onPause={() => window.sawnic.playback(null)}
 					onSeeked={publishTrack}
 					onPlaying={() => {
 						publishTrack();
@@ -1253,24 +1253,22 @@ function App({ data: initialData, account, logout, setAccount }) {
 						);
 					}}
 					onEnded={() => {
-						window.sawn.playback(null);
+						window.sawnic.playback(null);
 						next(1, true);
 					}}
 					onError={() => {
-						window.sawn.playback(null);
+						window.sawnic.playback(null);
 						notify(ui.playFailed);
 						setPlaying(false);
 					}}
 				/>
 				<aside className="rail">
 					<button
-						aria-label="Sawn Music"
+						aria-label="Sawnic"
 						className="brand"
 						onClick={() => go("home")}
 					>
-						<span className="wordmark">sawn</span>
-						<span className="brandDot">.</span>
-						<span className="musicword">music</span>
+						<span className="wordmark">Sawnic</span>
 					</button>
 					<nav>
 						{nav
