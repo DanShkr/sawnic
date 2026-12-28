@@ -31,7 +31,7 @@ writeFileSync(
 writeFileSync(
 	"dist/index.html",
 	`<!doctype html>
-<html lang="ru"><head><meta charset="utf-8">
+<html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: sawn:; media-src blob: sawn:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sawn Music</title><link rel="stylesheet" href="app.css"></head>

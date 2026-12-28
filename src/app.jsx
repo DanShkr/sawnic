@@ -1,3 +1,4 @@
+import { LocaleProvider, LanguageSelect, useLocale } from "./locale";
 import { Session } from "./session";
 import { useContext, createContext, useMemo } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -39,19 +40,6 @@ import {
 } from "lucide-react";
 import { makeMix } from "./library";
 const Catalog = createContext(null);
-const sections = {
-	home: "Главная",
-	fav: "Избранное",
-	albums: "Альбомы",
-	artists: "Исполнители",
-	songs: "Треки",
-	genres: "Жанры",
-	recent: "Недавно слушали",
-	recentAlbums: "Недавно прослушанные альбомы",
-	new: "Недавно добавленные",
-	top: "Чаще всего слушаешь",
-	files: "Мои файлы",
-};
 const nav = [
 	["home", House],
 	["fav", Heart],
@@ -121,6 +109,7 @@ function Title({ children, right }) {
 	);
 }
 function Shelf({ ids, people, onSelect, onPlay }) {
+	const { ui, format } = useLocale();
 	const ref = useRef(null);
 	const slide = (d) =>
 		ref.current.scrollBy({
@@ -133,26 +122,26 @@ function Shelf({ ids, people, onSelect, onPlay }) {
 				right={
 					<>
 						<button className="subtle" onClick={() => onSelect()}>
-							Показать всё
+							{ui.showAll}
 						</button>
 						<Icon
 							cls="round"
 							icon={ChevronLeft}
 							size={17}
-							label="Назад по ленте"
+							label={ui.scrollBack}
 							onClick={() => slide(-1)}
 						/>
 						<Icon
 							cls="round"
 							icon={ChevronRight}
 							size={17}
-							label="Вперёд по ленте"
+							label={ui.scrollForward}
 							onClick={() => slide(1)}
 						/>
 					</>
 				}
 			>
-				{people ? "Исполнители" : "Альбомы"}
+				{people ? ui.artists : ui.albums}
 			</Title>
 			<div ref={ref} className="shelf">
 				{ids.map((id) => (
@@ -163,6 +152,7 @@ function Shelf({ ids, people, onSelect, onPlay }) {
 	);
 }
 function Tile({ people, id, onSelect, onPlay }) {
+	const { ui, format } = useLocale();
 	const t = useContext(Catalog)[id];
 	return (
 		<div className={"tile " + (people ? "artist" : "")}>
@@ -170,14 +160,12 @@ function Tile({ people, id, onSelect, onPlay }) {
 				<Cover n={t.art} />
 				<strong>{people ? t.artist : t.album}</strong>
 				<small>
-					{people
-						? "Исполнитель"
-						: [t.artist, t.year].filter(Boolean).join(" · ")}
+					{people ? ui.artist : [t.artist, t.year].filter(Boolean).join(" · ")}
 				</small>
 			</button>
 			<Icon
 				cls="pop"
-				label={"Слушать " + (people ? t.artist : t.album)}
+				label={format("playItem", { name: people ? t.artist : t.album })}
 				size={19}
 				solid
 				icon={Play}
@@ -187,6 +175,7 @@ function Tile({ people, id, onSelect, onPlay }) {
 	);
 }
 function App({ data, account, logout, reload }) {
+	const { ui, quantity, format } = useLocale();
 	const { library, albums, artists, favs, recent, initialLists } = data;
 	const [mixes] = useState(() =>
 		[0, 1, 2, 3].map((k) => makeMix(data, k, favs, recent)).filter(Boolean),
@@ -207,8 +196,29 @@ function App({ data, account, logout, reload }) {
 	const [panel, setPanel] = useState(""),
 		[menu, setMenu] = useState(null),
 		[notice, say] = useState("");
-	const [all, setAll] = useState(library),
-		[mixID, setMixID] = useState(0),
+	const [extra, setExtra] = useState([]);
+	const all = useMemo(
+		() =>
+			library.concat(extra).map((t) => {
+				if (t.local)
+					return {
+						...t,
+						artist: ui.localFile,
+						album: ui.files,
+						genre: ui.localGenre,
+					};
+				if (t.name && t.album && t.artist && t.genre) return t;
+				return {
+					...t,
+					name: t.name || ui.untitled,
+					album: t.album || ui.unknownAlbum,
+					artist: t.artist || ui.unknownArtist,
+					genre: t.genre || ui.unknownGenre,
+				};
+			}),
+		[library, extra, ui],
+	);
+	const [mixID, setMixID] = useState(0),
 		[mixList, setMixList] = useState(mixes);
 	const [queue, setQueue] = useState(mixes[0].ids),
 		[index, setIndex] = useState(0);
@@ -265,7 +275,7 @@ function App({ data, account, logout, reload }) {
 				: list
 					? list.ids
 					: kind === "genre"
-						? ids.filter((i) => all[i].genre === key)
+						? data.ids.filter((i) => library[i].genre === library[key].genre)
 						: kind === "mix"
 							? mixList[key].ids
 							: base[page] || [],
@@ -278,12 +288,12 @@ function App({ data, account, logout, reload }) {
 		: list
 			? list.title
 			: kind === "genre"
-				? key
+				? all[key].genre
 				: kind === "mix"
-					? mixList[key].name
+					? ui[mixList[key].nameKey]
 					: page === "search"
-						? "Результаты поиска"
-						: sections[page];
+						? ui.searchResults
+						: ui[page];
 	function notify(s) {
 		clearTimeout(timer.current);
 		say(s);
@@ -324,7 +334,7 @@ function App({ data, account, logout, reload }) {
 			if (!all[id].local) await window.sawn.star(all[id].remote, liked);
 			setFav((f) => (liked ? [id, ...f] : f.filter((i) => i !== id)));
 		} catch {
-			notify("Не удалось изменить избранное на сервере");
+			notify(ui.favoriteFailed);
 		} finally {
 			pending.current.delete(id);
 		}
@@ -347,7 +357,7 @@ function App({ data, account, logout, reload }) {
 						);
 				})
 				.catch(() => {
-					if (active) notify("Не удалось открыть плейлист");
+					if (active) notify(ui.playlistFailed);
 				})
 				.finally(() => {
 					if (active) setLoadingList(false);
@@ -402,7 +412,7 @@ function App({ data, account, logout, reload }) {
 		}
 		audio.current.play().catch((err) => {
 			if (err.name !== "AbortError") {
-				notify("Не удалось воспроизвести файл");
+				notify(ui.playFailed);
 				setPlaying(false);
 			}
 		});
@@ -432,21 +442,20 @@ function App({ data, account, logout, reload }) {
 		setLists([...lists, { title: v, ids: picked == null ? [] : [picked] }]);
 		setPicked(null);
 		go("list/" + lists.length);
-		notify("Плейлист создан");
+		notify(ui.playlistCreated);
 	}
 	function loadFiles(e) {
 		const local = [...e.target.files].map((f, i) => ({
 			name: f.name.replace(/\.[^.]+$/, ""),
-			artist: "Локальный файл",
+
 			local: true,
-			album: "Мои файлы",
+
 			id: all.length + i,
 			url: URL.createObjectURL(f),
 			seconds: 0,
-			genre: "Локальные",
 		}));
 		if (local.length) {
-			setAll([...all, ...local]);
+			setExtra([...extra, ...local]);
 			go("files");
 			play(local.map((t) => t.id));
 		}
@@ -501,7 +510,7 @@ function App({ data, account, logout, reload }) {
 		return (
 			<Icon
 				cls={fav.includes(id) ? "accent" : ""}
-				label={fav.includes(id) ? "Убрать из избранного" : "В избранное"}
+				label={fav.includes(id) ? ui.removeFavorite : ui.favorite}
 				icon={Heart}
 				solid={fav.includes(id)}
 				onClick={() => toggleFav(id)}
@@ -543,13 +552,13 @@ function App({ data, account, logout, reload }) {
 								{t.album}
 							</button>
 							{page === "top" && mode === "normal" && (
-								<small>{t.plays} просл.</small>
+								<small>{quantity("playCount", t.plays)}</small>
 							)}
 							{heart(id)}
 							<small className="dur">{t.seconds ? time(t.seconds) : "—"}</small>
 							{mode === "queue" ? (
 								<Icon
-									label="Убрать из очереди"
+									label={ui.removeQueue}
 									icon={X}
 									size={17}
 									onClick={() =>
@@ -558,7 +567,7 @@ function App({ data, account, logout, reload }) {
 								/>
 							) : (
 								<Icon
-									label={"Меню " + t.name}
+									label={format("trackMenu", { name: t.name })}
 									icon={Ellipsis}
 									onClick={(e) => options(e, id)}
 								/>
@@ -575,11 +584,11 @@ function App({ data, account, logout, reload }) {
 				<Title
 					right={
 						<button className="subtle" onClick={() => go("fav")}>
-							Показать всё <ChevronRight size={16} />
+							{ui.showAll} <ChevronRight size={16} />
 						</button>
 					}
 				>
-					Избранное
+					{ui.fav}
 				</Title>
 				<div className="favorites">
 					{fav.slice(0, 8).map((id) => {
@@ -607,17 +616,15 @@ function App({ data, account, logout, reload }) {
 						);
 					})}
 				</div>
-				{!fav.length && (
-					<p>Нажми на сердечко у трека, чтобы добавить его сюда.</p>
-				)}
+				{!fav.length && <p>{ui.emptyFavorites}</p>}
 			</section>
 		);
 	}
 	function refreshMix() {
 		const refreshed = makeMix(data, mix.kind, fav, history);
-		if (!refreshed) return notify("Пока нет новых рекомендаций");
+		if (!refreshed) return notify(ui.noMix);
 		setMixList(mixList.map((m, i) => (i === mixID ? refreshed : m)));
-		notify("Подборка обновлена");
+		notify(ui.mixUpdated);
 	}
 	function changeMix(d) {
 		setMixID((mixID + d + mixes.length) % mixes.length);
@@ -640,7 +647,7 @@ function App({ data, account, logout, reload }) {
 				) : (
 					<Play size={18} fill="currentColor" />
 				)}
-				{active ? "Пауза" : "Слушать"}
+				{active ? ui.pause : ui.play}
 			</button>
 		);
 	}
@@ -660,21 +667,21 @@ function App({ data, account, logout, reload }) {
 				<div className="copy">
 					<div className="kicker">
 						<AudioLines size={21} />
-						Собрано для тебя
+						{ui.madeForYou}
 					</div>
-					<h1 onClick={() => go("mix/" + mixID)}>{mix.name}</h1>
-					<p>{mix.desc}</p>
+					<h1 onClick={() => go("mix/" + mixID)}>{ui[mix.nameKey]}</h1>
+					<p>{ui[mix.descKey]}</p>
 					<div className="actions row">
 						{mixPlay(mix)}
 						<Icon
-							label="Слушать вперемешку"
+							label={ui.shuffleMix}
 							icon={Shuffle}
 							cls="glass"
 							onClick={() => play(shuffle(mix.ids))}
 						/>
 						{mix.kind < 2 && (
 							<Icon
-								label="Обновить подборку"
+								label={ui.refreshMix}
 								icon={RefreshCw}
 								size={18}
 								cls="glass"
@@ -686,7 +693,7 @@ function App({ data, account, logout, reload }) {
 				<button
 					className="visual"
 					onClick={() => go("mix/" + mixID)}
-					aria-label={"Открыть " + mix.name}
+					aria-label={format("openItem", { name: ui[mix.nameKey] })}
 					key={mixID}
 				>
 					{bundle(mixID)}
@@ -696,21 +703,21 @@ function App({ data, account, logout, reload }) {
 						<button
 							key={i}
 							className={i === mixID ? "chosen" : ""}
-							aria-label={m.name}
+							aria-label={ui[m.nameKey]}
 							onClick={() => setMixID(i)}
 						/>
 					))}
 				</div>
 				<div className="navmix row">
 					<Icon
-						label="Предыдущая подборка"
+						label={ui.previousMix}
 						cls="dark"
 						icon={ChevronLeft}
 						size={18}
 						onClick={() => changeMix(-1)}
 					/>
 					<Icon
-						label="Следующая подборка"
+						label={ui.nextMix}
 						cls="dark"
 						icon={ChevronRight}
 						size={18}
@@ -753,11 +760,11 @@ function App({ data, account, logout, reload }) {
 							className="subtle"
 							onClick={() => go(recentFallback ? "recentAlbums" : p)}
 						>
-							Показать всё <ChevronRight size={16} />
+							{ui.showAll} <ChevronRight size={16} />
 						</button>
 					}
 				>
-					{sections[p]}
+					{ui[p]}
 				</Title>
 				{p === "new" || recentFallback ? (
 					<div className="shelf">
@@ -812,38 +819,38 @@ function App({ data, account, logout, reload }) {
 						{album && (
 							<p>
 								{kind === "artist"
-									? content.length + " комп."
+									? quantity("trackCount", content.length)
 									: [album.artist, album.year].filter(Boolean).join(" · ")}
 							</p>
 						)}
 						{page === "files" && (
 							<button className="primary" onClick={() => files.current.click()}>
 								<FolderOpen size={18} />
-								Выбрать файлы
+								{ui.chooseFiles}
 							</button>
 						)}
 						{!grid && !!content.length && (
 							<div className="row">
 								<button className="primary" onClick={() => play(content)}>
 									<Play size={18} fill="currentColor" />
-									Слушать
+									{ui.play}
 								</button>
 								<Icon
 									icon={Shuffle}
-									label="Перемешать"
+									label={ui.shuffle}
 									onClick={() => play(shuffle(content))}
 								/>
-								<small>{content.length} комп.</small>
+								<small>{quantity("trackCount", content.length)}</small>
 							</div>
 						)}
 					</div>
 				</div>
 				{page === "genres" ? (
 					<div className="genres">
-						{data.genres.slice(0, limit).map(({ genre: g, art }) => (
-							<button key={g} onClick={() => go("genre/" + g)}>
+						{data.genres.slice(0, limit).map(({ id, art }) => (
+							<button key={id} onClick={() => go("genre/" + id)}>
 								<Cover n={art} />
-								<strong>{g}</strong>
+								<strong>{all[id].genre}</strong>
 							</button>
 						))}
 					</div>
@@ -859,20 +866,20 @@ function App({ data, account, logout, reload }) {
 						))}
 					</div>
 				) : loadingList ? (
-					<p>Загружаем плейлист…</p>
+					<p>{ui.loadingPlaylist}</p>
 				) : content.length ? (
 					trackRows(content, limit)
 				) : (
 					<p>
 						{page === "search"
-							? "Ничего не нашлось. Попробуй другое название."
+							? ui.noResults
 							: page === "files"
-								? "Выбранная музыка останется на твоём устройстве."
+								? ui.filesHint
 								: list?.key
-									? "В плейлисте нет доступных треков."
+									? ui.playlistEmpty
 									: page === "recent"
-										? "Пока нет истории прослушиваний."
-										: "Добавь сюда треки через меню песни."}
+										? ui.historyEmpty
+										: ui.playlistHint}
 					</p>
 				)}
 				{(page === "genres" ? data.genres.length : content.length) > limit && (
@@ -880,7 +887,7 @@ function App({ data, account, logout, reload }) {
 						className="more primary"
 						onClick={() => setLimit(limit + 100)}
 					>
-						Показать ещё
+						{ui.showMore}
 					</button>
 				)}
 			</div>
@@ -888,12 +895,12 @@ function App({ data, account, logout, reload }) {
 	}
 	function sidePanel() {
 		const titles = {
-			add: "В плейлист",
-			create: "Новый плейлист",
-			queue: "Очередь",
-			now: "Сейчас играет",
-			settings: "Настройки",
-			profile: "Профиль",
+			add: ui.add,
+			create: ui.create,
+			queue: ui.queue,
+			now: ui.now,
+			settings: ui.settings,
+			profile: ui.profile,
 		};
 		const form = (
 			<form
@@ -902,43 +909,41 @@ function App({ data, account, logout, reload }) {
 					addList(e.target.titleInput.value);
 				}}
 			>
-				<small>
-					Новый плейлист будет доступен до обновления библиотеки или выхода.
-				</small>
+				<small>{ui.playlistSession}</small>
 				<input
 					required
 					maxLength={50}
 					name="titleInput"
-					placeholder="Название плейлиста"
-					aria-label="Название плейлиста"
+					placeholder={ui.playlistName}
+					aria-label={ui.playlistName}
 				/>
 				<button className="primary">
 					<Plus size={18} />
-					Создать
+					{ui.createButton}
 				</button>
 			</form>
 		);
 		return (
 			<aside className="drawer">
-				<Title right={<Icon icon={X} label="Закрыть" onClick={close} />}>
+				<Title right={<Icon icon={X} label={ui.close} onClick={close} />}>
 					{titles[panel]}
 				</Title>
 				{panel === "queue" && (
 					<>
-						<small>Сейчас играет</small>
+						<small>{ui.now}</small>
 						{trackRows([current.id], 1, "mini")}
 						<div className="section-title">
-							<h3>Далее</h3>
+							<h3>{ui.upNext}</h3>
 							<button
 								className="subtle"
 								disabled={queue.length <= index + 1}
 								onClick={() => setQueue(queue.slice(0, index + 1))}
 							>
-								Очистить
+								{ui.clear}
 							</button>
 						</div>
 						{queue.length <= index + 1 ? (
-							<p>Очередь пуста</p>
+							<p>{ui.queueEmpty}</p>
 						) : (
 							<>
 								{trackRows(
@@ -951,7 +956,7 @@ function App({ data, account, logout, reload }) {
 										className="more primary"
 										onClick={() => setQueueLimit(queueLimit + 80)}
 									>
-										Показать ещё
+										{ui.showMore}
 									</button>
 								)}
 							</>
@@ -981,7 +986,7 @@ function App({ data, account, logout, reload }) {
 													k === i ? { ...l, ids: [...l.ids, picked] } : x,
 												),
 											);
-											notify("Добавлено в «" + l.title + "»");
+											notify(format("addedTo", { name: l.title }));
 										}
 										close();
 									}}
@@ -1003,23 +1008,24 @@ function App({ data, account, logout, reload }) {
 							</div>
 						</div>
 						<p>
-							{library.length.toLocaleString("ru")} треков ·{" "}
-							{albums.length.toLocaleString("ru")} альбомов
+							{quantity("trackCount", library.length)} ·{" "}
+							{quantity("albumCount", albums.length)}
 						</p>
+						<LanguageSelect />
 						<button className="link" onClick={reload}>
 							<RefreshCw />
-							Обновить библиотеку
+							{ui.refreshLibrary}
 						</button>
 						<button className="link" onClick={() => files.current.click()}>
 							<FolderOpen />
-							Открыть музыку
+							{ui.openFiles}
 						</button>
 						<button className="link" onClick={() => setDense(!dense)}>
 							<SlidersHorizontal />
-							Компактный вид {dense && <Check size={18} />}
+							{ui.compact} {dense && <Check size={18} />}
 						</button>
 						<button className="link" onClick={logout}>
-							Выйти из аккаунта
+							{ui.signOut}
 						</button>
 					</>
 				)}
@@ -1031,14 +1037,14 @@ function App({ data, account, logout, reload }) {
 			<>
 				<Icon
 					icon={Shuffle}
-					label="Случайный порядок"
+					label={ui.shuffleOrder}
 					cls={random ? "accent" : ""}
 					onClick={() => setRandom(!random)}
 					size={18}
 				/>
 				<Icon
 					icon={SkipBack}
-					label="Предыдущий трек"
+					label={ui.previousTrack}
 					solid
 					onClick={() => next(-1)}
 				/>
@@ -1046,18 +1052,18 @@ function App({ data, account, logout, reload }) {
 					icon={playing ? Pause : Play}
 					cls="master"
 					solid
-					label={playing ? "Пауза" : "Воспроизвести"}
+					label={playing ? ui.pause : ui.resume}
 					onClick={() => setPlaying(!playing)}
 				/>
 				<Icon
 					icon={SkipForward}
-					label="Следующий трек"
+					label={ui.nextTrack}
 					solid
 					onClick={() => next()}
 				/>
 				<Icon
 					icon={repeat === 2 ? Repeat1 : Repeat2}
-					label={["Повтор выключен", "Повтор очереди", "Повтор трека"][repeat]}
+					label={[ui.repeatOff, ui.repeatAll, ui.repeatOne][repeat]}
 					cls={repeat ? "accent" : ""}
 					onClick={() => setRepeat((repeat + 1) % 3)}
 					size={18}
@@ -1066,7 +1072,7 @@ function App({ data, account, logout, reload }) {
 		);
 	}
 	return (
-		<Catalog.Provider value={library}>
+		<Catalog.Provider value={all}>
 			<div
 				className={
 					"app " +
@@ -1102,7 +1108,7 @@ function App({ data, account, logout, reload }) {
 					onEnded={() => next(1, true)}
 					onError={() => {
 						if (current.url) {
-							notify("Не удалось воспроизвести файл");
+							notify(ui.playFailed);
 							setPlaying(false);
 						}
 					}}
@@ -1127,7 +1133,7 @@ function App({ data, account, logout, reload }) {
 					<nav>
 						{nav.map(([p, I]) => (
 							<button
-								title={sections[p]}
+								title={ui[p]}
 								className={"link " + (page === p ? "selected" : "")}
 								key={p}
 								onClick={() => go(p)}
@@ -1140,15 +1146,15 @@ function App({ data, account, logout, reload }) {
 											: "none"
 									}
 								/>
-								<span>{sections[p]}</span>
+								<span>{ui[p]}</span>
 							</button>
 						))}
 					</nav>
 					<div className="divider" />
 					<div className="playlisthead">
-						<b>Плейлисты</b>
+						<b>{ui.playlists}</b>
 						<Icon
-							label="Создать плейлист"
+							label={ui.createPlaylist}
 							icon={Plus}
 							size={19}
 							onClick={() => {
@@ -1168,7 +1174,9 @@ function App({ data, account, logout, reload }) {
 								<Cover n={l.cover || all[l.ids[0]]?.art} />
 								<span className="meta">
 									<strong>{l.title}</strong>
-									<small>{l.count ?? l.ids.length} комп.</small>
+									<small>
+										{quantity("trackCount", l.count ?? l.ids.length)}
+									</small>
 								</span>
 							</button>
 						))}
@@ -1176,11 +1184,11 @@ function App({ data, account, logout, reload }) {
 					<div className="railfoot">
 						<button
 							className="link files"
-							title="Мои файлы"
+							title={ui.files}
 							onClick={() => go("files")}
 						>
 							<FolderOpen size={20} />
-							<span>Мои файлы</span>
+							<span>{ui.files}</span>
 						</button>
 						<button
 							className="connection"
@@ -1197,7 +1205,7 @@ function App({ data, account, logout, reload }) {
 						<Icon
 							cls="burger"
 							icon={Menu}
-							label="Открыть меню"
+							label={ui.openMenu}
 							onClick={() => {
 								setMobile(true);
 								setPanel("");
@@ -1206,21 +1214,21 @@ function App({ data, account, logout, reload }) {
 						<Icon
 							cls="collapse"
 							icon={PanelLeft}
-							label={compact ? "Развернуть меню" : "Свернуть меню"}
+							label={compact ? ui.expandMenu : ui.collapseMenu}
 							size={19}
 							onClick={() => setCompact(!compact)}
 						/>
 						<Icon
 							cls="prev"
 							icon={ChevronLeft}
-							label="Назад"
+							label={ui.back}
 							disabled={!pos && !query}
 							onClick={() => move(-1)}
 						/>
 						<Icon
 							cls="forward"
 							icon={ChevronRight}
-							label="Вперёд"
+							label={ui.forward}
 							disabled={pos === trail.length - 1 || !!query}
 							onClick={() => move(1)}
 						/>
@@ -1230,8 +1238,8 @@ function App({ data, account, logout, reload }) {
 						<input
 							ref={input}
 							value={query}
-							placeholder="Что хочешь послушать?"
-							aria-label="Поиск музыки"
+							placeholder={ui.placeholder}
+							aria-label={ui.search}
 							onFocus={close}
 							onChange={(e) => {
 								setLimit(100);
@@ -1241,7 +1249,7 @@ function App({ data, account, logout, reload }) {
 						/>
 						{query ? (
 							<Icon
-								label="Очистить поиск"
+								label={ui.clearSearch}
 								size={16}
 								icon={X}
 								onClick={() => setQuery("")}
@@ -1253,13 +1261,13 @@ function App({ data, account, logout, reload }) {
 					<div className="row account">
 						<Icon
 							icon={Settings}
-							label="Настройки"
+							label={ui.settings}
 							size={21}
 							onClick={() => togglePanel("settings")}
 						/>
 						<button
 							className="avatar"
-							aria-label="Профиль"
+							aria-label={ui.profile}
 							onClick={() => togglePanel("profile")}
 						>
 							{initial}
@@ -1275,7 +1283,7 @@ function App({ data, account, logout, reload }) {
 					{page === "home" ? home() : view()}
 				</main>
 				{mobile && (
-					<button className="scrim" onClick={close} aria-label="Закрыть меню" />
+					<button className="scrim" onClick={close} aria-label={ui.closeMenu} />
 				)}
 				{panel && sidePanel()}
 				<footer>
@@ -1294,7 +1302,7 @@ function App({ data, account, logout, reload }) {
 						<div className="row progress">
 							<span>{time(elapsed)}</span>
 							<input
-								aria-label="Перемотка"
+								aria-label={ui.seek}
 								type="range"
 								min="0"
 								max={total || 1}
@@ -1311,17 +1319,17 @@ function App({ data, account, logout, reload }) {
 					<div className="row footRight">
 						<button
 							className="quality"
-							title="Источник трека"
+							title={ui.source}
 							onClick={() => togglePanel("profile")}
 						>
 							{current.local
-								? "LOCAL"
+								? ui.localBadge
 								: current.format?.toUpperCase() || "NAVIDROME"}
 						</button>
 						<Icon
 							icon={ListMusic}
 							cls={panel === "queue" ? "accent" : ""}
-							label="Очередь"
+							label={ui.queue}
 							onClick={() => togglePanel("queue")}
 						/>
 						<div
@@ -1335,7 +1343,7 @@ function App({ data, account, logout, reload }) {
 							<Icon
 								icon={volume ? Volume2 : VolumeX}
 								size={19}
-								label={volume ? "Выключить звук" : "Включить звук"}
+								label={volume ? ui.mute : ui.unmute}
 								onClick={() => {
 									if (volume) lastVolume.current = volume;
 									setVolume(volume ? 0 : lastVolume.current);
@@ -1343,7 +1351,7 @@ function App({ data, account, logout, reload }) {
 							/>
 							<input
 								type="range"
-								aria-label="Громкость"
+								aria-label={ui.volume}
 								value={volume}
 								style={{ "--value": volume + "%" }}
 								onChange={(e) => setVolume(+e.target.value)}
@@ -1352,7 +1360,7 @@ function App({ data, account, logout, reload }) {
 						<Icon
 							icon={Maximize2}
 							size={17}
-							label="Сейчас играет"
+							label={ui.now}
 							cls="expand"
 							onClick={() => togglePanel("now")}
 						/>
@@ -1363,11 +1371,11 @@ function App({ data, account, logout, reload }) {
 						<strong>{all[menu.id].name}</strong>
 						<button onClick={() => play([menu.id])}>
 							<Play />
-							Слушать
+							{ui.play}
 						</button>
 						<button onClick={() => toggleFav(menu.id)}>
 							<Heart />
-							{fav.includes(menu.id) ? "Убрать из избранного" : "В избранное"}
+							{fav.includes(menu.id) ? ui.removeFavorite : ui.favorite}
 						</button>
 						<button
 							onClick={() => {
@@ -1376,18 +1384,20 @@ function App({ data, account, logout, reload }) {
 									menu.id,
 									...queue.slice(index + 1),
 								]);
-								notify("Трек будет следующим");
+								notify(ui.nextAdded);
 							}}
 						>
 							<ListMusic />
-							Слушать следующим
+							{ui.playNext}
 						</button>
 						<button onClick={() => toggleList(menu.id)}>
-							<ListPlus />В плейлист
+							<ListPlus />
+							{ui.add}
 						</button>
 						{!all[menu.id].local && (
 							<button onClick={() => go("album/" + menu.id)}>
-								<Disc3 />К альбому
+								<Disc3 />
+								{ui.goToAlbum}
 							</button>
 						)}
 					</div>
@@ -1401,4 +1411,8 @@ function App({ data, account, logout, reload }) {
 		</Catalog.Provider>
 	);
 }
-createRoot(document.getElementById("root")).render(<Session Player={App} />);
+createRoot(document.getElementById("root")).render(
+	<LocaleProvider>
+		<Session Player={App} />
+	</LocaleProvider>,
+);

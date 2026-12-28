@@ -1,26 +1,17 @@
+import { LanguageSelect, useLocale } from "./locale";
 import { useEffect, useState } from "react";
 import { ArrowRight, LoaderCircle } from "lucide-react";
 import { catalog } from "./library";
 const api = window.sawn;
-const messages = {
-	login: "Проверь имя пользователя и пароль Navidrome.",
-	address: "Укажи адрес сервера с https://, имя пользователя и пароль.",
-	empty: "Для этой учётной записи нет доступных треков.",
-	pages: "Сервер вернул повторяющиеся страницы библиотеки.",
-	api: "Navidrome не смог обработать запрос. Проверь доступ к библиотеке.",
-	storage: "Не удалось сохранить вход. Попробуй без запоминания пароля.",
-};
 export function Session({ Player }) {
+	const { ui, format, number } = useLocale();
 	const [account, setAccount] = useState({}),
 		[data, setData] = useState(null),
 		[busy, setBusy] = useState(true),
 		[count, setCount] = useState(0),
 		[error, setError] = useState("");
 	function fail(e) {
-		setError(
-			messages[e.message.split(" ").at(-1)] ||
-				"Не удалось подключиться. Проверь адрес и доступность сервера.",
-		);
+		setError(e.message.split(" ").at(-1) + "Error");
 		setBusy(false);
 	}
 	async function open(session) {
@@ -84,6 +75,7 @@ export function Session({ Player }) {
 	return (
 		<div className="signin">
 			<div className="login">
+				<LanguageSelect />
 				<div className="brand">
 					<span className="wordmark" />
 					<span className="musicword">music</span>
@@ -91,29 +83,27 @@ export function Session({ Player }) {
 				{busy ? (
 					<div className="wait">
 						<LoaderCircle className="spin" />
-						<h1>{count ? "Загружаем музыку" : "Подключаемся"}</h1>
+						<h1>{count ? ui.loadingMusic : ui.connecting}</h1>
 						<p>
-							{count
-								? "Получено треков — " + count.toLocaleString("ru")
-								: "Navidrome"}
+							{count ? format("loaded", { count: number(count) }) : "Navidrome"}
 						</p>
 					</div>
 				) : account.user ? (
 					<>
-						<h1>Медиатека</h1>
-						<p role="alert">{error}</p>
+						<h1>{ui.library}</h1>
+						<p role="alert">{ui[error] || ui.offlineError}</p>
 						<button className="primary" onClick={() => start(api.restore)}>
-							Повторить
+							{ui.retry}
 						</button>
 						<button className="link" onClick={logout}>
-							Сменить аккаунт
+							{ui.switchAccount}
 						</button>
 					</>
 				) : (
 					<form onSubmit={login}>
-						<h1>Вход в Navidrome</h1>
+						<h1>{ui.signInTitle}</h1>
 						<label>
-							Сервер
+							{ui.server}
 							<input
 								required
 								name="server"
@@ -123,7 +113,7 @@ export function Session({ Player }) {
 							/>
 						</label>
 						<label>
-							Имя пользователя
+							{ui.username}
 							<input
 								required
 								name="user"
@@ -133,7 +123,7 @@ export function Session({ Player }) {
 							/>
 						</label>
 						<label>
-							Пароль
+							{ui.password}
 							<input
 								required
 								name="password"
@@ -144,12 +134,12 @@ export function Session({ Player }) {
 						{account.canSave && (
 							<label className="remember">
 								<input name="remember" type="checkbox" />
-								Запомнить на этом устройстве
+								{ui.remember}
 							</label>
 						)}
-						{error && <p role="alert">{error}</p>}
+						{error && <p role="alert">{ui[error] || ui.offlineError}</p>}
 						<button className="primary" type="submit">
-							Войти <ArrowRight size={18} />
+							{ui.signIn} <ArrowRight size={18} />
 						</button>
 					</form>
 				)}

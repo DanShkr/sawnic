@@ -12,13 +12,9 @@ export function catalog({ tracks, favIds, playlists = [], recentAlbums = [] }) {
 	const library = tracks.map((t, id) => ({
 		...t,
 		id,
-		name: t.name || "Без названия",
-		album: t.album || "Без альбома",
-		artist: t.artist || "Неизвестный исполнитель",
 		artistKey: t.artistKey || t.artist || "?",
 		albumKey: t.albumKey || JSON.stringify([t.artist, t.album]),
 		plays: t.plays || 0,
-		genre: t.genre || "Без жанра",
 		seconds: t.seconds || 0,
 		year: t.year || "",
 		url: "sawn://stream/?id=" + encodeURIComponent(t.remote),
@@ -93,14 +89,10 @@ export function catalog({ tracks, favIds, playlists = [], recentAlbums = [] }) {
 }
 
 const presets = [
-	["Твой микс", "На основе твоих любимых треков и исполнителей", "#ad4c23"],
-	[
-		"Открой новое",
-		"Треки из твоей библиотеки, которые ты ещё не слушал",
-		"#62458c",
-	],
-	["На повторе", "Треки, к которым ты возвращаешься чаще всего", "#99631f"],
-	["Свежий звук", "Из недавно добавленных альбомов", "#284786"],
+	["yourMix", "yourMixDesc", "#ad4c23"],
+	["discover", "discoverDesc", "#62458c"],
+	["onRepeat", "onRepeatDesc", "#99631f"],
+	["fresh", "freshDesc", "#284786"],
 ];
 export function makeMix(data, kind, fav, history) {
 	const { library, ids, top, newest } = data;
@@ -151,8 +143,8 @@ export function makeMix(data, kind, fav, history) {
 		].slice(0, 35);
 	}
 	if (!choices.length) return null;
-	let [name, desc, tone] = presets[kind];
-	if (!kind && !artists.size) desc = "Музыка из твоей библиотеки";
+	let [nameKey, descKey, tone] = presets[kind];
+	if (!kind && !artists.size) descKey = "libraryMix";
 	const covers = [
 		...new Set(
 			[...choices, ...data.albums.slice(0, 5)]
@@ -161,8 +153,8 @@ export function makeMix(data, kind, fav, history) {
 		),
 	];
 	return {
-		name,
-		desc,
+		nameKey,
+		descKey,
 		tone,
 		kind,
 		ids: choices,
