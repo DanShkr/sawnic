@@ -34,11 +34,12 @@ import {
 	Ellipsis,
 	AudioLines,
 	ListPlus,
-	FolderOpen,
+	MicVocal,
 	Check,
 	Menu,
 } from "lucide-react";
-import { makeMix } from "./library";
+import { Appearance, Lyrics, useAlbumFilter } from "./features";
+import { catalog, makeMix } from "./library";
 const Catalog = createContext(null);
 const nav = [
 	["home", House],
@@ -174,7 +175,12 @@ function Tile({ people, id, onSelect, onPlay }) {
 		</div>
 	);
 }
-function App({ data, account, logout, reload }) {
+function App({ data: initialData, account, logout, setAccount }) {
+	const [data, setData] = useState(initialData);
+	const [syncError, setSyncError] = useState(false);
+	const favRevision = useRef(0);
+	const [saving, setSaving] = useState(false);
+
 	const { ui, quantity, format } = useLocale();
 	const { library, albums, artists, favs, recent, initialLists } = data;
 	const [mixes] = useState(() =>
@@ -196,17 +202,9 @@ function App({ data, account, logout, reload }) {
 	const [panel, setPanel] = useState(""),
 		[menu, setMenu] = useState(null),
 		[notice, say] = useState("");
-	const [extra, setExtra] = useState([]);
 	const all = useMemo(
 		() =>
-			library.concat(extra).map((t) => {
-				if (t.local)
-					return {
-						...t,
-						artist: ui.localFile,
-						album: ui.files,
-						genre: ui.localGenre,
-					};
+			library.map((t) => {
 				if (t.name && t.album && t.artist && t.genre) return t;
 				return {
 					...t,
@@ -216,7 +214,7 @@ function App({ data, account, logout, reload }) {
 					genre: t.genre || ui.unknownGenre,
 				};
 			}),
-		[library, extra, ui],
+		[library, ui],
 	);
 	const [mixID, setMixID] = useState(0),
 		[mixList, setMixList] = useState(mixes);
@@ -233,7 +231,6 @@ function App({ data, account, logout, reload }) {
 	const input = useRef(null),
 		audio = useRef(null),
 		main = useRef(null),
-		files = useRef(null),
 		timer = useRef(),
 		lastVolume = useRef(72);
 	const page = query ? "search" : trail[pos],
@@ -241,7 +238,7 @@ function App({ data, account, logout, reload }) {
 		mix = mixList[mixID];
 	const total = duration || current.seconds;
 	const base = useMemo(() => {
-		const ids = all.map((t) => t.id);
+		const ids = data.ids;
 		const q = query.toLowerCase().trim();
 		return {
 			fav,
@@ -252,7 +249,7 @@ function App({ data, account, logout, reload }) {
 			new: data.newest,
 			recentAlbums: data.recentRecords,
 			top: data.top,
-			files: ids.filter((i) => all[i].local),
+
 			search: q
 				? ids.filter((i) =>
 						[all[i].name, all[i].artist, all[i].album]
@@ -262,8 +259,16 @@ function App({ data, account, logout, reload }) {
 					)
 				: [],
 		};
-	}, [all, query, fav, history]);
-	const ids = base.songs;
+	}, [data, all, query, fav, history]);
+	const albumFilter = useAlbumFilter(
+		data,
+		history,
+		() => {
+			setLimit(100);
+			main.current.scrollTop = 0;
+		},
+		page === "albums",
+	);
 	const [kind, ...parts] = page.split("/"),
 		key = parts.join("/");
 	const album = kind === "album" || kind === "artist" ? all[key] : null;
@@ -278,8 +283,10 @@ function App({ data, account, logout, reload }) {
 						? data.ids.filter((i) => library[i].genre === library[key].genre)
 						: kind === "mix"
 							? mixList[key].ids
-							: base[page] || [],
-		[page, base, mixList, list],
+							: page === "albums"
+								? albumFilter.ids
+								: base[page] || [],
+		[page, base, mixList, list, albumFilter.ids],
 	);
 	const pageTitle = album
 		? kind === "artist"
@@ -331,7 +338,8 @@ function App({ data, account, logout, reload }) {
 		const liked = !fav.includes(id);
 		pending.current.add(id);
 		try {
-			if (!all[id].local) await window.sawn.star(all[id].remote, liked);
+			await window.sawn.star(all[id].remote, liked);
+			favRevision.current++;
 			setFav((f) => (liked ? [id, ...f] : f.filter((i) => i !== id)));
 		} catch {
 			notify(ui.favoriteFailed);
@@ -367,6 +375,89 @@ function App({ data, account, logout, reload }) {
 			active = false;
 		};
 	}, [list]);
+	useEffect(() => {
+		let closed = false,
+			busy = false,
+			last = 0;
+		async function sync() {
+			if (closed || busy || Date.now() - last < 20000) return;
+			busy = true;
+			last = Date.now();
+			const atStart = favRevision.current;
+			try {
+				const fresh = await window.sawn.sync();
+				if (closed) return;
+				setSyncError(false);
+				if (!fresh) return;
+				const next = catalog(fresh, data);
+				const active = new Set(next.ids);
+				setData(next);
+				if (atStart === favRevision.current && !pending.current.size)
+					setFav(next.favs);
+				setHistory((prev) =>
+					[
+						...new Set([
+							...prev.filter((id) => !data.recent.includes(id)),
+							...next.recent,
+							...prev,
+						]),
+					]
+						.filter((id) => active.has(id))
+						.slice(0, 100),
+				);
+				setLists((prev) => {
+					const incoming = new Map(next.initialLists.map((l) => [l.key, l]));
+					const updated = prev.map((l) => {
+						if (!l.key)
+							return { ...l, ids: l.ids.filter((id) => active.has(id)) };
+						const item = incoming.get(l.key);
+						incoming.delete(l.key);
+						return item || { ...l, hidden: true, loaded: true, ids: [] };
+					});
+					return [...updated, ...incoming.values()];
+				});
+				setMixList((prev) =>
+					prev.map((m) => {
+						if (m.kind > 1 || m.ids.some((id) => !active.has(id)))
+							return (
+								makeMix(next, m.kind, next.favs, next.recent) ||
+								makeMix(next, 0, next.favs, next.recent)
+							);
+						return m;
+					}),
+				);
+			} catch {
+				if (!closed) setSyncError(true);
+			} finally {
+				busy = false;
+			}
+		}
+		const timer = setInterval(sync, 60000);
+		window.addEventListener("focus", sync);
+		window.addEventListener("online", sync);
+		return () => {
+			closed = true;
+			clearInterval(timer);
+			window.removeEventListener("focus", sync);
+			window.removeEventListener("online", sync);
+		};
+	}, [data]);
+	async function remember(enabled) {
+		setSaving(true);
+		try {
+			setAccount(await window.sawn.remember(enabled));
+		} catch {
+			notify(ui.storageError);
+		} finally {
+			setSaving(false);
+		}
+	}
+	function jump(seconds) {
+		if (!audio.current.hasAttribute("src")) audio.current.src = current.url;
+		audio.current.currentTime = seconds;
+		setElapsed(seconds);
+		setPlaying(true);
+	}
 	function togglePanel(name) {
 		setMenu(null);
 		setMobile(false);
@@ -443,23 +534,6 @@ function App({ data, account, logout, reload }) {
 		setPicked(null);
 		go("list/" + lists.length);
 		notify(ui.playlistCreated);
-	}
-	function loadFiles(e) {
-		const local = [...e.target.files].map((f, i) => ({
-			name: f.name.replace(/\.[^.]+$/, ""),
-
-			local: true,
-
-			id: all.length + i,
-			url: URL.createObjectURL(f),
-			seconds: 0,
-		}));
-		if (local.length) {
-			setExtra([...extra, ...local]);
-			go("files");
-			play(local.map((t) => t.id));
-		}
-		e.target.value = "";
 	}
 	useEffect(() => {
 		const a = audio.current;
@@ -545,10 +619,7 @@ function App({ data, account, logout, reload }) {
 									<small>{t.artist}</small>
 								</span>
 							</button>
-							<button
-								className="albumlink"
-								onClick={() => go(t.local ? "files" : "album/" + t.id)}
-							>
+							<button className="albumlink" onClick={() => go("album/" + t.id)}>
 								{t.album}
 							</button>
 							{page === "top" && mode === "normal" && (
@@ -662,7 +733,15 @@ function App({ data, account, logout, reload }) {
 	}
 	function banner() {
 		return (
-			<div className="hero" style={{ "--tone": mix.tone }}>
+			<div
+				className="hero"
+				style={{
+					"--tone":
+						mix.kind === 0
+							? "color-mix(in srgb,var(--accent) 65%, #200e01)"
+							: mix.tone,
+				}}
+			>
 				<div className="grain" />
 				<div className="copy">
 					<div className="kicker">
@@ -699,7 +778,7 @@ function App({ data, account, logout, reload }) {
 					{bundle(mixID)}
 				</button>
 				<div className="dots">
-					{mixes.map((m, i) => (
+					{mixList.map((m, i) => (
 						<button
 							key={i}
 							className={i === mixID ? "chosen" : ""}
@@ -823,12 +902,6 @@ function App({ data, account, logout, reload }) {
 									: [album.artist, album.year].filter(Boolean).join(" · ")}
 							</p>
 						)}
-						{page === "files" && (
-							<button className="primary" onClick={() => files.current.click()}>
-								<FolderOpen size={18} />
-								{ui.chooseFiles}
-							</button>
-						)}
 						{!grid && !!content.length && (
 							<div className="row">
 								<button className="primary" onClick={() => play(content)}>
@@ -845,7 +918,10 @@ function App({ data, account, logout, reload }) {
 						)}
 					</div>
 				</div>
-				{page === "genres" ? (
+				{page === "albums" && albumFilter.controls}
+				{page === "albums" && !content.length ? (
+					<p>{ui.noAlbums}</p>
+				) : page === "genres" ? (
 					<div className="genres">
 						{data.genres.slice(0, limit).map(({ id, art }) => (
 							<button key={id} onClick={() => go("genre/" + id)}>
@@ -873,13 +949,11 @@ function App({ data, account, logout, reload }) {
 					<p>
 						{page === "search"
 							? ui.noResults
-							: page === "files"
-								? ui.filesHint
-								: list?.key
-									? ui.playlistEmpty
-									: page === "recent"
-										? ui.historyEmpty
-										: ui.playlistHint}
+							: list?.key
+								? ui.playlistEmpty
+								: page === "recent"
+									? ui.historyEmpty
+									: ui.playlistHint}
 					</p>
 				)}
 				{(page === "genres" ? data.genres.length : content.length) > limit && (
@@ -901,6 +975,7 @@ function App({ data, account, logout, reload }) {
 			now: ui.now,
 			settings: ui.settings,
 			profile: ui.profile,
+			lyrics: ui.lyrics,
 		};
 		const form = (
 			<form
@@ -924,10 +999,18 @@ function App({ data, account, logout, reload }) {
 			</form>
 		);
 		return (
-			<aside className="drawer">
+			<aside className={"drawer " + (panel === "lyrics" ? "lyricsDrawer" : "")}>
 				<Title right={<Icon icon={X} label={ui.close} onClick={close} />}>
 					{titles[panel]}
 				</Title>
+				{panel === "lyrics" && (
+					<Lyrics
+						key={current.remote}
+						track={current}
+						elapsed={elapsed}
+						jump={jump}
+					/>
+				)}
 				{panel === "queue" && (
 					<>
 						<small>{ui.now}</small>
@@ -969,6 +1052,10 @@ function App({ data, account, logout, reload }) {
 						<Title right={heart(current.id)}>{current.name}</Title>
 						<p>{current.artist}</p>
 						<p>{current.album}</p>
+						<button className="link" onClick={() => togglePanel("lyrics")}>
+							<MicVocal />
+							{ui.lyrics}
+						</button>
 						<div className="row">{controls()}</div>
 					</>
 				)}
@@ -1008,18 +1095,25 @@ function App({ data, account, logout, reload }) {
 							</div>
 						</div>
 						<p>
-							{quantity("trackCount", library.length)} ·{" "}
+							{quantity("trackCount", data.ids.length)} ·{" "}
 							{quantity("albumCount", albums.length)}
 						</p>
 						<LanguageSelect />
-						<button className="link" onClick={reload}>
-							<RefreshCw />
-							{ui.refreshLibrary}
-						</button>
-						<button className="link" onClick={() => files.current.click()}>
-							<FolderOpen />
-							{ui.openFiles}
-						</button>
+						<Appearance />
+						{account.canSave ? (
+							<label className="rememberSetting">
+								<input
+									type="checkbox"
+									checked={account.remembered}
+									disabled={saving}
+									onChange={(e) => remember(e.target.checked)}
+								/>
+								{ui.remember}
+							</label>
+						) : (
+							<p>{ui.sessionOnly}</p>
+						)}
+						{syncError && <p role="status">{ui.syncError}</p>}
 						<button className="link" onClick={() => setDense(!dense)}>
 							<SlidersHorizontal />
 							{ui.compact} {dense && <Check size={18} />}
@@ -1093,7 +1187,7 @@ function App({ data, account, logout, reload }) {
 						)
 					}
 					onTimeUpdate={() => {
-						if (current.url) setElapsed(audio.current.currentTime);
+						setElapsed(audio.current.currentTime);
 					}}
 					onPlaying={() =>
 						setHistory((h) =>
@@ -1107,19 +1201,9 @@ function App({ data, account, logout, reload }) {
 					}
 					onEnded={() => next(1, true)}
 					onError={() => {
-						if (current.url) {
-							notify(ui.playFailed);
-							setPlaying(false);
-						}
+						notify(ui.playFailed);
+						setPlaying(false);
 					}}
-				/>
-				<input
-					type="file"
-					ref={files}
-					multiple
-					accept="audio/*,.flac,.ogg,.m4a,.mp3,.wav"
-					hidden
-					onChange={loadFiles}
 				/>
 				<aside className="rail">
 					<button
@@ -1127,7 +1211,8 @@ function App({ data, account, logout, reload }) {
 						className="brand"
 						onClick={() => go("home")}
 					>
-						<span className="wordmark" />
+						<span className="wordmark">sawn</span>
+						<span className="brandDot">.</span>
 						<span className="musicword">music</span>
 					</button>
 					<nav>
@@ -1167,6 +1252,7 @@ function App({ data, account, logout, reload }) {
 						{lists.map((l, i) => (
 							<button
 								key={i}
+								hidden={l.hidden}
 								title={l.title}
 								className={"link " + (page === "list/" + i ? "selected" : "")}
 								onClick={() => go("list/" + i)}
@@ -1183,16 +1269,8 @@ function App({ data, account, logout, reload }) {
 					</div>
 					<div className="railfoot">
 						<button
-							className="link files"
-							title={ui.files}
-							onClick={() => go("files")}
-						>
-							<FolderOpen size={20} />
-							<span>{ui.files}</span>
-						</button>
-						<button
-							className="connection"
-							title="Navidrome"
+							className={syncError ? "connection offline" : "connection"}
+							title={syncError ? ui.syncError : "Navidrome"}
 							onClick={() => togglePanel("profile")}
 						>
 							<i />
@@ -1322,10 +1400,14 @@ function App({ data, account, logout, reload }) {
 							title={ui.source}
 							onClick={() => togglePanel("profile")}
 						>
-							{current.local
-								? ui.localBadge
-								: current.format?.toUpperCase() || "NAVIDROME"}
+							{current.format?.toUpperCase() || "NAVIDROME"}
 						</button>
+						<Icon
+							icon={MicVocal}
+							label={ui.lyrics}
+							cls={panel === "lyrics" ? "accent" : ""}
+							onClick={() => togglePanel("lyrics")}
+						/>
 						<Icon
 							icon={ListMusic}
 							cls={panel === "queue" ? "accent" : ""}
@@ -1394,12 +1476,12 @@ function App({ data, account, logout, reload }) {
 							<ListPlus />
 							{ui.add}
 						</button>
-						{!all[menu.id].local && (
+						{
 							<button onClick={() => go("album/" + menu.id)}>
 								<Disc3 />
 								{ui.goToAlbum}
 							</button>
-						)}
+						}
 					</div>
 				)}
 				{notice && (

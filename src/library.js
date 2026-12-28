@@ -8,20 +8,31 @@ function unique(ids, key) {
 	});
 }
 const date = (value) => Date.parse(value) || 0;
-export function catalog({ tracks, favIds, playlists = [], recentAlbums = [] }) {
-	const library = tracks.map((t, id) => ({
-		...t,
-		id,
-		artistKey: t.artistKey || t.artist || "?",
-		albumKey: t.albumKey || JSON.stringify([t.artist, t.album]),
-		plays: t.plays || 0,
-		seconds: t.seconds || 0,
-		year: t.year || "",
-		url: "sawn://stream/?id=" + encodeURIComponent(t.remote),
-		art: t.cover,
-	}));
-	const remote = new Map(library.map((t) => [t.remote, t.id]));
-	const ids = library.map((t) => t.id);
+// Keep slot IDs stable across Navidrome reordering. Removed songs stay out
+// of browse results but their metadata survives for a currently playing track.
+export function catalog(
+	{ tracks, favIds, playlists = [], recentAlbums = [], starredAlbums = [] },
+	previous,
+) {
+	const library = previous ? previous.library.slice() : [];
+	const old = new Map(library.map((t) => [t.remote, t.id]));
+	const remote = new Map();
+	for (const t of tracks) {
+		const id = old.get(t.remote) ?? library.length;
+		remote.set(t.remote, id);
+		library[id] = {
+			...t,
+			id,
+			artistKey: t.artistKey || t.artist || "?",
+			albumKey: t.albumKey || JSON.stringify([t.artist, t.album]),
+			plays: t.plays || 0,
+			seconds: t.seconds || 0,
+			year: t.year || "",
+			url: "sawn://stream/?id=" + encodeURIComponent(t.remote),
+			art: t.cover,
+		};
+	}
+	const ids = [...remote.values()];
 	const toIds = (arr) => arr.map((x) => remote.get(x)).filter((x) => x != null);
 	const favs = favIds
 		? toIds(favIds)
@@ -72,6 +83,7 @@ export function catalog({ tracks, favIds, playlists = [], recentAlbums = [] }) {
 	};
 	const genres = unique(ids, (i) => library[i].genre).map((i) => library[i]);
 	return {
+		starredAlbums: new Set(starredAlbums),
 		genres,
 		library,
 		ids,

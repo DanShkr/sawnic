@@ -1,3 +1,4 @@
+import { normalizeLyrics } from "./lyrics.mjs";
 import { createHash, randomBytes } from "node:crypto";
 
 export function normalize({ server, user, password }) {
@@ -82,17 +83,67 @@ export class Navidrome {
 		}
 		return [...songs.values()];
 	}
-	async load(progress = () => {}) {
-		const [tracks, starred, lists, recent] = await Promise.all([
+	async lyrics(id, artist, title) {
+		let unsupported = false;
+		const structured = await this.call("getLyricsBySongId", { id }).catch(
+			(e) => {
+				if (e.message !== "api") throw e;
+				unsupported = true;
+			},
+		);
+		const result = normalizeLyrics(structured?.lyricsList?.structuredLyrics);
+		if (result || !artist || !title) return result;
+		try {
+			const plain = (await this.call("getLyrics", { artist, title })).lyrics
+				?.value;
+			return plain ? normalizeLyrics([{ line: [{ value: plain }] }]) : null;
+		} catch (error) {
+			if (unsupported || error.message === "api") return null;
+			throw error;
+		}
+	}
+	async revision() {
+		const [newest, scan] = await Promise.all([
+			this.call("getAlbumList2", { type: "newest", size: 3 }),
+			this.call("getScanStatus").catch(() => null),
+		]);
+		const info = scan?.scanStatus;
+		if (info?.scanning) return null;
+		return JSON.stringify([
+			info?.count,
+			info?.lastScan,
+			(newest.albumList2?.album || []).map((a) => [
+				a.id,
+				a.created,
+				a.songCount,
+			]),
+		]);
+	}
+	async sync() {
+		const rev = await this.revision();
+		if (rev === null) return null;
+		if (
+			rev === this.lastRevision &&
+			Date.now() - this.lastLoad < 15 * 60 * 1000
+		)
+			return null;
+		return this.load(() => {}, rev);
+	}
+	async load(progress = () => {}, knownRevision) {
+		const [tracks, starred, lists, recent, revision] = await Promise.all([
 			this.songs(progress),
 			this.call("getStarred2").catch(() => null),
 			this.call("getPlaylists").catch(() => null),
-			this.call("getAlbumList2", { type: "recent", size: 40 }).catch(
+			this.call("getAlbumList2", { type: "recent", size: 500 }).catch(
 				() => null,
 			),
+			knownRevision ?? this.revision().catch(() => null),
 		]);
 		if (!tracks.length) throw new Error("empty");
+		this.lastRevision = revision;
+		this.lastLoad = Date.now();
 		return {
+			starredAlbums: starred?.starred2?.album?.map((a) => a.id) || [],
 			tracks: tracks.map((t) => ({
 				remote: t.id,
 				name: t.title,
@@ -104,6 +155,8 @@ export class Navidrome {
 				seconds: t.duration,
 				year: t.year,
 				genre: t.genre,
+				genres: t.genres?.map((g) => g.name).filter(Boolean),
+				albumArtist: t.albumArtist,
 				plays: t.playCount,
 				played: t.played,
 				added: t.created,

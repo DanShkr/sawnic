@@ -16,6 +16,7 @@ export function Session({ Player }) {
 	}
 	async function open(session) {
 		setAccount(session);
+		if (session.restoreFailed) setError("restoreFailed");
 		if (session.user) {
 			const result = await api.load();
 			setData(catalog(result));
@@ -66,10 +67,7 @@ export function Session({ Player }) {
 				data={data}
 				account={account}
 				logout={logout}
-				reload={() => {
-					setData(null);
-					start(api.restore);
-				}}
+				setAccount={setAccount}
 			/>
 		);
 	return (
@@ -77,7 +75,8 @@ export function Session({ Player }) {
 			<div className="login">
 				<LanguageSelect />
 				<div className="brand">
-					<span className="wordmark" />
+					<span className="wordmark">sawn</span>
+					<span className="brandDot">.</span>
 					<span className="musicword">music</span>
 				</div>
 				{busy ? (
@@ -131,9 +130,11 @@ export function Session({ Player }) {
 								autoComplete="current-password"
 							/>
 						</label>
-						{account.canSave && (
+						{!account.canSave ? (
+							<small>{ui.sessionOnly}</small>
+						) : (
 							<label className="remember">
-								<input name="remember" type="checkbox" />
+								<input name="remember" type="checkbox" defaultChecked />
 								{ui.remember}
 							</label>
 						)}

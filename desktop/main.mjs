@@ -12,6 +12,8 @@ import { pathToFileURL } from "node:url";
 import { Navidrome } from "./navidrome.mjs";
 
 app.setName("Sawn Music");
+if (process.platform === "linux") app.setDesktopName("sawn-music.desktop");
+app.setAppUserModelId("space.sawn.music");
 protocol.registerSchemesAsPrivileged([
 	{
 		scheme: "sawn",
@@ -35,6 +37,11 @@ async function start() {
 		minHeight: 580,
 		backgroundColor: "#111112",
 		title: "Sawn Music",
+		icon: path.join(
+			app.getAppPath(),
+			"assets",
+			process.platform === "win32" ? "icon.ico" : "icon.png",
+		),
 		autoHideMenuBar: true,
 		show: false,
 		webPreferences: {
@@ -47,7 +54,8 @@ async function start() {
 	win.removeMenu();
 	const page = path.join(app.getAppPath(), "dist/index.html");
 	const file = path.join(app.getPath("userData"), "account.bin");
-	let client;
+	let client,
+		remembered = false;
 	const canSave = () =>
 		safeStorage.isEncryptionAvailable() &&
 		(process.platform !== "linux" ||
@@ -56,6 +64,7 @@ async function start() {
 		user: client?.account.user,
 		server: client?.account.server,
 		canSave: canSave(),
+		remembered,
 	});
 	function handle(name, fn) {
 		ipcMain.handle(name, async (e, ...args) => {
@@ -78,13 +87,34 @@ async function start() {
 			}
 		});
 	}
-	handle("restore", async () => {
-		if (!client && canSave()) {
-			try {
-				client = new Navidrome(
-					JSON.parse(safeStorage.decryptString(await readFile(file))),
+	async function saveAccount(account, enabled) {
+		try {
+			if (enabled) {
+				if (!canSave()) throw new Error("storage");
+				await writeFile(
+					file + ".tmp",
+					safeStorage.encryptString(JSON.stringify(account)),
+					{ mode: 0o600 },
 				);
-			} catch {}
+				await rename(file + ".tmp", file);
+			} else await rm(file, { force: true });
+			remembered = enabled;
+		} catch {
+			throw new Error("storage");
+		}
+	}
+	handle("restore", async () => {
+		if (!client) {
+			try {
+				const encrypted = await readFile(file);
+				if (!canSave()) return { ...info(), restoreFailed: true };
+				client = new Navidrome(
+					JSON.parse(safeStorage.decryptString(encrypted)),
+				);
+				remembered = true;
+			} catch (error) {
+				if (error.code !== "ENOENT") return { ...info(), restoreFailed: true };
+			}
 		}
 		return info();
 	});
@@ -96,21 +126,17 @@ async function start() {
 			throw new Error("address");
 		}
 		await next.call("ping");
-		try {
-			if (input.remember && canSave()) {
-				await writeFile(
-					file + ".tmp",
-					safeStorage.encryptString(JSON.stringify(next.account)),
-					{ mode: 0o600 },
-				);
-				await rename(file + ".tmp", file);
-			} else await rm(file, { force: true });
-		} catch {
-			throw new Error("storage");
-		}
+		await saveAccount(next.account, input.remember === true);
 		client = next;
 		return info();
 	});
+	handle("remember", async (enabled) => {
+		if (!client || typeof enabled !== "boolean") throw new Error("storage");
+		await saveAccount(client.account, enabled);
+		return info();
+	});
+	handle("sync", () => client.sync());
+	handle("lyrics", (id, artist, title) => client.lyrics(id, artist, title));
 	handle("load", async () => {
 		const data = await client.load((n) => {
 			if (!win.isDestroyed()) win.webContents.send("progress", n);
@@ -120,7 +146,7 @@ async function start() {
 		return data;
 	});
 	handle("disconnect", async () => {
-		await rm(file, { force: true });
+		await saveAccount(null, false);
 		client = undefined;
 		return info();
 	});
