@@ -17,13 +17,36 @@ Under **Assets**, choose **one file** for your device. Each package includes eve
 
 The Windows installer is unsigned. The Android package is signed. The `.yml` and `.blockmap` files are for automatic updates. To verify a download, compare its SHA-256 hash with the entry in `SHA256SUMS.txt`.
 
+## Screenshots
+
+### Desktop
+
+![Home with Your Mix, favorites, recently played albums and the desktop player](docs/screenshots/desktop-home.png)
+
+<details>
+<summary>Browse albums on desktop</summary>
+
+![Albums sorted by date added, with search, sorting controls and the playback queue button](docs/screenshots/desktop-albums.png)
+
+</details>
+
+### Android
+
+<p align="center">
+  <img src="docs/screenshots/android-home.png" width="32%" alt="Android Home with a personal mix, favorites and the mini player">
+  <img src="docs/screenshots/android-album.png" width="32%" alt="Album view with download, shuffle and track controls">
+  <img src="docs/screenshots/android-player.png" width="32%" alt="Now playing with album art, playback controls, audio output, lyrics and queue">
+</p>
+
+*Captured in Sawnic 0.5.1 on Linux and Android 14 using a demo library.*
+
 ## First listen
 
 1. Enter **your own server URL**, including `https://`. On desktop, replace the prefilled address if you use a different server.
 2. Enter your Navidrome username and password and sign in. **Remember me on this device** is already selected on Android and on computers with secure storage. Turn it off on a shared device.
 3. On **Home**, start **Your Mix** or open an album in **Recently played**. Mixes are built on your device from the music and history in your library.
 
-Use **Previous**, **Play/Pause** and **Next** in the player. **Previous** restarts the current song during playback and selects the previous song when paused. Select the artist under the title in the expanded player to open their music.
+Use **Previous**, **Play/Pause** and **Next** in the player. **Previous** goes back one track during the first three seconds or while paused. After three seconds, press it once to restart the song or twice to go back one track. Select the artist under the title in the expanded player to open their music.
 
 When you stay signed in, Sawnic saves a separate catalog for each server and user. After the first sync, you can start listening while Sawnic checks for changes in the background. Signing out clears the catalog and keeps your downloads.
 
