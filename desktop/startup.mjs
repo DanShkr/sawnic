@@ -61,6 +61,7 @@ export function startupManager(
 					"[Desktop Entry]",
 					"Type=Application",
 					"Name=Sawnic",
+					"Icon=sawnic",
 					"Exec=" + exec,
 					"StartupWMClass=sawnic",
 					"Terminal=false",

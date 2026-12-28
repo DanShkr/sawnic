@@ -186,6 +186,6 @@ export default {
 	discord_sharing: "Discord received the current track",
 	discord_rejected: "Discord rejected the activity. Check the Application ID.",
 	discordHelp:
-		"Copy the Application ID from General Information. Never enter a token or client secret.",
+		"The Sawnic ID is already set. Open Discord on your desktop and enable activity sharing in privacy settings.",
 	pauseItem: "Pause {name}",
 };

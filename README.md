@@ -1,4 +1,4 @@
-# Sawnic
+# <img src="assets/icon.png" width="48" height="48" alt="" align="absmiddle"> Sawnic
 
 Десктопный клиент Navidrome на Electron и React. На главной — персональная подборка, избранное, альбомы, исполнители, история, недавно добавленные альбомы и самые популярные у пользователя треки.
 
@@ -35,7 +35,7 @@ npm start
 
 ### Настройка Discord
 
-В [Discord Developer Portal](https://discord.com/developers/applications) выбери Sawnic или создай приложение через New Application. Скопируй публичный Application ID из General Information в Settings → Integrations и включи Discord Rich Presence. Токен бота и Client Secret не нужны. Для работы запусти настольный клиент Discord и разреши показ активности в его настройках приватности. [Документация Discord RPC](https://docs.discord.com/developers/topics/rpc).
+В Settings → Integrations включи Discord Rich Presence. Публичный Application ID Sawnic уже указан. При воспроизведении в статусе используется логотип Sawnic из Rich Presence Assets с ключом `sawnic`. Для работы запусти настольный клиент Discord и разреши показ активности в его настройках приватности. [Документация Discord RPC](https://docs.discord.com/developers/topics/rpc).
 
 ## Музыка
 

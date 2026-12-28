@@ -190,6 +190,6 @@ export default {
 	discord_sharing: "Discord получил текущий трек",
 	discord_rejected: "Discord отклонил запрос. Проверь Application ID.",
 	discordHelp:
-		"Скопируй Application ID из General Information. Не вводи токен или Client Secret.",
+		"ID Sawnic уже указан. Запусти Discord на компьютере и разреши показ активности в настройках приватности.",
 	pauseItem: "Приостановить {name}",
 };

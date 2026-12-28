@@ -2,6 +2,7 @@ import { createConnection } from "node:net";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 
+export const SAWNIC_ID = "1587177258987163794";
 export const validAppId = (id) =>
 	typeof id === "string" && /^[1-9]\d{16,19}$/.test(id);
 
@@ -29,7 +30,7 @@ export function frame(op, payload) {
 	return Buffer.concat([header, data]);
 }
 
-export function activity(track) {
+export function activity(track, appId = SAWNIC_ID) {
 	if (!track) return null;
 	const text = (s) =>
 		Array.from((s || "").trim())
@@ -40,6 +41,9 @@ export function activity(track) {
 	if (!title) return null;
 	return {
 		type: 2,
+		...(appId === SAWNIC_ID
+			? { assets: { large_image: "sawnic", large_text: "Sawnic" } }
+			: {}),
 		details: title.length === 1 ? "♫ " + title : title,
 		...(artist ? { state: artist.length === 1 ? "♫ " + artist : artist } : {}),
 		...(Number.isFinite(track.start)
@@ -99,7 +103,7 @@ export class DiscordPresence {
 	}
 	publish() {
 		if (!this.socket?.writable) return;
-		const packet = command(activity(this.track));
+		const packet = command(activity(this.track, this.id));
 		this.nonce = packet.nonce;
 		this.socket.write(frame(1, packet));
 	}

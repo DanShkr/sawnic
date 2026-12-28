@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
 	DiscordPresence,
+	SAWNIC_ID,
 	frame,
 	validAppId,
 	socketPaths,
@@ -69,11 +70,18 @@ test("Discord publishes only playback information, excluding any library URLs", 
 	});
 	assert.deepEqual(playing, {
 		type: 2,
+		assets: { large_image: "sawnic", large_text: "Sawnic" },
 		details: "Sound",
 		state: "Singer",
 		timestamps: { start: 10, end: 40 },
 	});
 	assert.equal(activity(null), null);
+});
+test("Sawnic uses its own Discord artwork only on its registered application", () => {
+	assert.ok(validAppId(SAWNIC_ID));
+	const track = { title: "Test", artist: "Artist" };
+	assert.equal(activity(track, SAWNIC_ID).assets.large_image, "sawnic");
+	assert.equal(activity(track, "1234567890123456789").assets, undefined);
 });
 test(
 	"Local IPC handles fragmented READY, ping, updates, pause and disconnect",
@@ -100,7 +108,7 @@ test(
 		server.listen(address);
 		await once(server, "listening");
 		const connected = once(server, "connection");
-		rpc.configure("1234567890123456789");
+		rpc.configure(SAWNIC_ID);
 		[peer] = await connected;
 		const read = async () => {
 			const [buf] = await once(peer, "data");
@@ -112,7 +120,7 @@ test(
 		const hello = await read();
 		assert.deepEqual(hello, {
 			op: 0,
-			msg: { v: 1, client_id: "1234567890123456789" },
+			msg: { v: 1, client_id: SAWNIC_ID },
 		});
 		const ready = frame(1, { evt: "READY" });
 		peer.write(ready.subarray(0, 5));
@@ -126,6 +134,7 @@ test(
 		const event = await read();
 		assert.equal(event.msg.cmd, "SET_ACTIVITY");
 		assert.equal(event.msg.args.activity.details, "Song");
+		assert.equal(event.msg.args.activity.assets.large_image, "sawnic");
 		peer.write(frame(1, { cmd: "SET_ACTIVITY", nonce: event.msg.nonce }));
 		await new Promise((resolve) => setTimeout(resolve, 25));
 		assert.equal(rpc.status, "sharing");

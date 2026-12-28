@@ -2,17 +2,17 @@ import { app, Tray, Menu, nativeImage, shell } from "electron";
 import { readFileSync, writeFileSync, renameSync } from "node:fs";
 import path from "node:path";
 import { startupManager } from "./startup.mjs";
-import { DiscordPresence, validAppId } from "./discord.mjs";
+import { DiscordPresence, SAWNIC_ID, validAppId } from "./discord.mjs";
 
 const portal = "https://discord.com/developers/applications";
-const defaults = { closeToTray: true, discord: false, appId: "" };
+const defaults = { closeToTray: true, discord: false, appId: SAWNIC_ID };
 function readPreferences(file) {
 	try {
 		const saved = JSON.parse(readFileSync(file, "utf8"));
 		return {
 			closeToTray: saved.closeToTray !== false,
 			discord: saved.discord === true && validAppId(saved.appId),
-			appId: validAppId(saved.appId) ? saved.appId : "",
+			appId: validAppId(saved.appId) ? saved.appId : SAWNIC_ID,
 		};
 	} catch {
 		return defaults;
