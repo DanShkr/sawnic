@@ -1,40 +1,39 @@
 import { build } from "esbuild";
-import { readFileSync as read, mkdirSync, writeFileSync } from "node:fs";
-
-const inline = (path, type) =>
-	"data:" + type + ";base64," + read("assets/" + path).toString("base64");
-const { outputFiles } = await build({
+import {
+	readFileSync as read,
+	mkdirSync,
+	writeFileSync,
+	copyFileSync,
+} from "node:fs";
+mkdirSync("dist", { recursive: true });
+await build({
 	entryPoints: ["src/app.jsx"],
-	write: false,
+	outfile: "dist/app.js",
 	bundle: true,
 	minify: true,
-	target: ["chrome105", "firefox106", "safari16"],
+	target: "chrome144",
 	jsx: "automatic",
-	define: { "process.env.NODE_ENV": '"production"', __PREVIEW__: "true" },
+	define: { "process.env.NODE_ENV": '"production"' },
 });
-const css = read("src/app.css", "utf8")
-	.replace("ARTWORK", () => inline("sleeves.png", "image/png"))
-	.replace("SAWN", () => inline("sawn.svg", "image/svg+xml"))
-	.replace("RUBIK", () => inline("rubik-cyrillic-variable.woff2", "font/woff2"))
-	.replace("ZALANDO", () =>
-		inline("zalando-sans-latin-variable.woff2", "font/woff2"),
-	);
-const notices = [
-	"LICENSE-React.txt",
-	"LICENSE-Lucide.txt",
-	"OFL-Rubik.txt",
-	"OFL-Zalando-Sans.txt",
-]
-	.map((name) => read("assets/" + name, "utf8"))
-	.join("\n")
-	.replaceAll("--", "–");
-mkdirSync("dist", { recursive: true });
+for (const name of [
+	"sawn.svg",
+	"rubik-cyrillic-variable.woff2",
+	"zalando-sans-latin-variable.woff2",
+])
+	copyFileSync("assets/" + name, "dist/" + name);
 writeFileSync(
-	"dist/Sawn Music.html",
+	"dist/app.css",
+	read("src/app.css", "utf8")
+		.replace("SAWN", "sawn.svg")
+		.replace("RUBIK", "rubik-cyrillic-variable.woff2")
+		.replace("ZALANDO", "zalando-sans-latin-variable.woff2"),
+);
+writeFileSync(
+	"dist/index.html",
 	`<!doctype html>
-<!-- Sawn Music. Три компоновки демобиблиотеки. ?variant=A, B, C. -->
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#101011"><title>Sawn Music</title>
-<style>${css}</style></head><body><div id="root"></div><script>${outputFiles[0].text.replace(/<\/script/gi, "<\\/script")}</script>
-<!-- ${notices} --></body></html>`,
+<html lang="ru"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: sawn:; media-src blob: sawn:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sawn Music</title><link rel="stylesheet" href="app.css"></head>
+<body><div id="root"></div><script src="app.js"></script></body></html>`,
 );

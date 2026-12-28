@@ -1,45 +1,70 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-	library,
-	albums,
-	artists,
-	favs,
-	recent,
-	initialLists,
-	mixes,
-	recommend,
-} from "./library.js";
-
-test("Идентификаторы треков и обложек соответствуют библиотеке", () => {
-	library.forEach((track, index) => {
-		assert.equal(track.id, index);
-		assert.equal(library[track.art].album, track.album);
-		assert.equal(library[track.art].artist, track.artist);
-	});
-	for (const ids of [
-		albums,
-		artists,
-		favs,
-		recent,
-		...initialLists.map((l) => l.ids),
-		...mixes.map((m) => m.ids),
-	]) {
-		for (const id of ids) assert.ok(library[id]);
-	}
+import { catalog, makeMix } from "./library.js";
+const tracks = [
+	{
+		remote: "one",
+		name: "One",
+		artistKey: "P",
+		albumKey: "A",
+		number: 2,
+		genre: "Rock",
+		plays: 9,
+		played: "2025-03-10",
+		cover: "c1",
+	},
+	{
+		remote: "two",
+		name: "Two",
+		artistKey: "P",
+		albumKey: "A",
+		number: 1,
+		genre: "Rock",
+		plays: 1,
+		played: "2026-03-10",
+		cover: "c1",
+	},
+	{
+		remote: "three",
+		name: "Three",
+		artistKey: "P",
+		albumKey: "B",
+		genre: "Pop",
+		cover: "c2",
+	},
+	{
+		remote: "four",
+		name: "Four",
+		artistKey: "Q",
+		albumKey: "C",
+		genre: "Soul",
+		cover: "c3",
+		added: "2026-12-01",
+	},
+];
+test("Связь треков, альбомов и исполнителей не зависит от порядка выдачи", () => {
+	const d = catalog({ tracks, favIds: ["three", "one", "unknown"] });
+	assert.deepEqual(d.favs, [2, 0]);
+	assert.deepEqual(d.top, [0, 1]);
+	assert.deepEqual(d.recent, [1, 0]);
+	assert.equal(d.albums.length, 3);
+	assert.equal(d.artists.length, 2);
+	assert.equal(d.newest[0], 3);
+	assert.deepEqual(d.group(0), [1, 0]);
+	assert.deepEqual(d.group(0, true), [0, 1, 2]);
+	assert.deepEqual(d.toIds(["two", "four", "two"]), [1, 3, 1]);
 });
-test("Новые рекомендации исключают избранное, прослушанное и локальные файлы", () => {
-	const ids = recommend(1, [...favs, library.length], recent);
-	assert.equal(ids.length, 12);
-	assert.equal(new Set(ids).size, ids.length);
-	assert.ok(
-		ids.every(
-			(id) => library[id] && !favs.includes(id) && !recent.includes(id),
-		),
-	);
+test("Открой новое исключает избранное и прослушанные песни", () => {
+	const d = catalog({ tracks, favIds: ["three"] });
+	const m = makeMix(d, 1, d.favs, d.recent);
+	assert.deepEqual(m.ids, [3]);
+	assert.equal(new Set(m.art).size, 3);
+	assert.equal(makeMix(d, 1, d.favs, [3]), null);
 });
-test("Топ отсортирован по прослушиваниям", () => {
-	const ids = recommend(2, [], []);
-	for (let i = 1; i < ids.length; i++)
-		assert.ok(library[ids[i - 1]].plays >= library[ids[i]].plays);
+test("Небольшая библиотека без истории и обложек", () => {
+	const d = catalog({ tracks: [{ remote: "a/b", liked: "2024-01-05" }] });
+	assert.deepEqual(d.favs, [0]);
+	assert.deepEqual(makeMix(d, 0, [], []).ids, [0]);
+	assert.equal(makeMix(d, 2, [], []), null);
+	assert.equal(d.library[0].url, "sawn://stream/?id=a%2Fb");
 });

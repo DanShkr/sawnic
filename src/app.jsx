@@ -1,4 +1,5 @@
-// Проверяем, что удобнее для старта музыки: большой микс, трек-лист или полка подборок.
+import { Session } from "./session";
+import { useContext, createContext, useMemo } from "react";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -35,18 +36,9 @@ import {
 	FolderOpen,
 	Check,
 	Menu,
-	LayoutGrid,
 } from "lucide-react";
-import {
-	library,
-	albums,
-	artists,
-	favs,
-	recent,
-	initialLists,
-	mixes,
-	recommend,
-} from "./library";
+import { makeMix } from "./library";
+const Catalog = createContext(null);
 const sections = {
 	home: "Главная",
 	fav: "Избранное",
@@ -55,6 +47,7 @@ const sections = {
 	songs: "Треки",
 	genres: "Жанры",
 	recent: "Недавно слушали",
+	recentAlbums: "Недавно прослушанные альбомы",
 	new: "Недавно добавленные",
 	top: "Чаще всего слушаешь",
 	files: "Мои файлы",
@@ -68,12 +61,6 @@ const nav = [
 	["genres", Library],
 	["recent", History],
 ];
-const variants = ["A", "B", "C"];
-const labels = ["Микс", "Список", "Витрина"];
-const startVariant = Math.max(
-	0,
-	variants.indexOf(new URLSearchParams(location.search).get("variant")),
-);
 const time = (n) =>
 	Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0");
 function shuffle(ids) {
@@ -107,19 +94,22 @@ function Icon({
 	);
 }
 function Cover({ n, cls = "" }) {
-	return n == null ? (
-		<span className={"art missing " + cls}>
-			<Music2 />
+	const [failed, setFailed] = useState(null);
+
+	const source = "sawn://cover/?id=" + encodeURIComponent(n);
+	return (
+		<span aria-hidden className={"art " + cls}>
+			<Music2 size={20} />
+			{n && failed !== n && (
+				<img
+					alt=""
+					loading="lazy"
+					decoding="async"
+					src={source}
+					onError={() => setFailed(n)}
+				/>
+			)}
 		</span>
-	) : (
-		<span
-			aria-hidden
-			className={"art " + cls}
-			style={{
-				backgroundPosition:
-					((n % 4) * 100) / 3 + "% " + (Math.floor(n / 4) * 100) / 3 + "%",
-			}}
-		/>
 	);
 }
 function Title({ children, right }) {
@@ -127,27 +117,6 @@ function Title({ children, right }) {
 		<div className="section-title">
 			<h2>{children}</h2>
 			<div className="row">{right}</div>
-		</div>
-	);
-}
-function PreviewSwitcher({ variant, cycle, close }) {
-	return (
-		<div className="switch">
-			<Icon
-				icon={ChevronLeft}
-				size={16}
-				label="Предыдущий вариант"
-				onClick={() => cycle(-1)}
-			/>
-			<b>{variants[variant]}</b>
-			{labels[variant]}
-			<Icon
-				icon={ChevronRight}
-				size={16}
-				label="Следующий вариант"
-				onClick={() => cycle(1)}
-			/>
-			<Icon icon={X} size={14} label="Скрыть варианты" onClick={close} />
 		</div>
 	);
 }
@@ -194,13 +163,17 @@ function Shelf({ ids, people, onSelect, onPlay }) {
 	);
 }
 function Tile({ people, id, onSelect, onPlay }) {
-	const t = library[id];
+	const t = useContext(Catalog)[id];
 	return (
 		<div className={"tile " + (people ? "artist" : "")}>
 			<button className="tileMain" onClick={() => onSelect(id)}>
 				<Cover n={t.art} />
 				<strong>{people ? t.artist : t.album}</strong>
-				<small>{people ? "Исполнитель" : t.artist + " · " + t.year}</small>
+				<small>
+					{people
+						? "Исполнитель"
+						: [t.artist, t.year].filter(Boolean).join(" · ")}
+				</small>
 			</button>
 			<Icon
 				cls="pop"
@@ -213,9 +186,16 @@ function Tile({ people, id, onSelect, onPlay }) {
 		</div>
 	);
 }
-function App() {
-	const [variant, setVariant] = useState(startVariant),
-		[showSwitch, setSwitch] = useState(true);
+function App({ data, account, logout, reload }) {
+	const { library, albums, artists, favs, recent, initialLists } = data;
+	const [mixes] = useState(() =>
+		[0, 1, 2, 3].map((k) => makeMix(data, k, favs, recent)).filter(Boolean),
+	);
+	const initial = account.user[0].toUpperCase();
+	const [limit, setLimit] = useState(100);
+	const [queueLimit, setQueueLimit] = useState(80);
+	const [loadingList, setLoadingList] = useState(false);
+	const pending = useRef(new Set());
 	const [compact, setCompact] = useState(false),
 		[mobile, setMobile] = useState(false);
 	const [trail, setTrail] = useState(["home"]),
@@ -230,10 +210,10 @@ function App() {
 	const [all, setAll] = useState(library),
 		[mixID, setMixID] = useState(0),
 		[mixList, setMixList] = useState(mixes);
-	const [queue, setQueue] = useState([9, 4, 0, 2, 7, 5, 8, 12, 11, 1]),
+	const [queue, setQueue] = useState(mixes[0].ids),
 		[index, setIndex] = useState(0);
 	const [playing, setPlaying] = useState(false),
-		[elapsed, setElapsed] = useState(84),
+		[elapsed, setElapsed] = useState(0),
 		[volume, setVolume] = useState(72),
 		[repeat, setRepeat] = useState(0),
 		[random, setRandom] = useState(false);
@@ -249,37 +229,48 @@ function App() {
 	const page = query ? "search" : trail[pos],
 		current = all[queue[index]],
 		mix = mixList[mixID];
-	const total = current.url ? duration || 0 : current.seconds;
-	const byArt = (id) => all.filter((t) => t.art === id).map((t) => t.id);
-	const ids = all.map((t) => t.id);
-	const base = {
-		fav,
-		albums,
-		artists,
-		songs: ids,
-		recent: history,
-		new: [15, 3, 7, 2, 0, 10, 9, 13, 6, 14, 1, 11, 12, 5, 8, 4],
-		top: mixes[2].ids,
-		files: ids.filter((i) => all[i].url),
-		search: ids.filter((i) =>
-			[all[i].name, all[i].artist, all[i].album]
-				.join(" ")
-				.toLowerCase()
-				.includes(query.trim().toLowerCase()),
-		),
-	};
-	const [kind, key] = page.split("/");
+	const total = duration || current.seconds;
+	const base = useMemo(() => {
+		const ids = all.map((t) => t.id);
+		const q = query.toLowerCase().trim();
+		return {
+			fav,
+			albums,
+			artists,
+			songs: ids,
+			recent: history,
+			new: data.newest,
+			recentAlbums: data.recentRecords,
+			top: data.top,
+			files: ids.filter((i) => all[i].local),
+			search: q
+				? ids.filter((i) =>
+						[all[i].name, all[i].artist, all[i].album]
+							.join(" ")
+							.toLowerCase()
+							.includes(q),
+					)
+				: [],
+		};
+	}, [all, query, fav, history]);
+	const ids = base.songs;
+	const [kind, ...parts] = page.split("/"),
+		key = parts.join("/");
 	const album = kind === "album" || kind === "artist" ? all[key] : null;
 	const list = kind === "list" ? lists[key] : null;
-	const content = album
-		? byArt(album.art)
-		: list
-			? list.ids
-			: kind === "genre"
-				? ids.filter((i) => all[i].genre === key)
-				: kind === "mix"
-					? mixList[key].ids
-					: base[page] || [];
+	const content = useMemo(
+		() =>
+			album
+				? data.group(album.id, kind === "artist")
+				: list
+					? list.ids
+					: kind === "genre"
+						? ids.filter((i) => all[i].genre === key)
+						: kind === "mix"
+							? mixList[key].ids
+							: base[page] || [],
+		[page, base, mixList, list],
+	);
 	const pageTitle = album
 		? kind === "artist"
 			? album.artist
@@ -304,6 +295,9 @@ function App() {
 		setMobile(false);
 	}
 	function go(p) {
+		if (p === "recent" && !history.length && data.recentRecords.length)
+			p = "recentAlbums";
+		setLimit(100);
 		close();
 		setQuery("");
 		if (trail[pos] !== p) {
@@ -313,6 +307,7 @@ function App() {
 		main.current.scrollTop = 0;
 	}
 	function move(d) {
+		setLimit(100);
 		close();
 		if (query) {
 			setQuery("");
@@ -321,20 +316,47 @@ function App() {
 		setPos((v) => Math.max(0, Math.min(v + d, trail.length - 1)));
 		main.current.scrollTop = 0;
 	}
-	function cycle(d) {
-		const v = (variant + d + 3) % 3;
-		setVariant(v);
-		setSwitch(true);
-		go("home");
-		const u = new URL(location.href);
-		u.searchParams.set("variant", variants[v]);
+	async function toggleFav(id) {
+		if (pending.current.has(id)) return;
+		const liked = !fav.includes(id);
+		pending.current.add(id);
 		try {
-			window.history.replaceState(null, "", u);
-		} catch {}
+			if (!all[id].local) await window.sawn.star(all[id].remote, liked);
+			setFav((f) => (liked ? [id, ...f] : f.filter((i) => i !== id)));
+		} catch {
+			notify("Не удалось изменить избранное на сервере");
+		} finally {
+			pending.current.delete(id);
+		}
 	}
-	function toggleFav(id) {
-		setFav((f) => (f.includes(id) ? f.filter((i) => i !== id) : [id, ...f]));
-	}
+	useEffect(() => {
+		let active = true;
+		setLoadingList(false);
+		if (list?.key && !list.loaded) {
+			setLoadingList(true);
+			window.sawn
+				.playlist(list.key)
+				.then((remoteIds) => {
+					if (active)
+						setLists((prev) =>
+							prev.map((l) =>
+								l === list
+									? { ...l, ids: data.toIds(remoteIds), loaded: true }
+									: l,
+							),
+						);
+				})
+				.catch(() => {
+					if (active) notify("Не удалось открыть плейлист");
+				})
+				.finally(() => {
+					if (active) setLoadingList(false);
+				});
+		}
+		return () => {
+			active = false;
+		};
+	}, [list]);
 	function togglePanel(name) {
 		setMenu(null);
 		setMobile(false);
@@ -342,6 +364,7 @@ function App() {
 	}
 	function play(q, i = 0) {
 		if (!q.length) return;
+		setQueueLimit(80);
 		setQueue(q);
 		setIndex(i);
 		setPlaying(true);
@@ -352,7 +375,7 @@ function App() {
 		}
 	}
 	function select(id, q) {
-		if (current.id === id) setPlaying(!playing);
+		if (current.id === id && (playing || elapsed > 0)) setPlaying(!playing);
 		else play(q, q.indexOf(id));
 	}
 	function next(d = 1, ended = false) {
@@ -373,6 +396,10 @@ function App() {
 		play(queue, to);
 	}
 	function startAudio() {
+		if (!audio.current.hasAttribute("src")) {
+			audio.current.src = current.url;
+			if (elapsed > 0) audio.current.currentTime = elapsed;
+		}
 		audio.current.play().catch((err) => {
 			if (err.name !== "AbortError") {
 				notify("Не удалось воспроизвести файл");
@@ -382,7 +409,8 @@ function App() {
 	}
 	function seek(n) {
 		setElapsed(n);
-		if (current.url && total) audio.current.currentTime = n;
+		if (audio.current.hasAttribute("src") && total)
+			audio.current.currentTime = n;
 	}
 	function options(e, id) {
 		e.preventDefault();
@@ -410,6 +438,7 @@ function App() {
 		const local = [...e.target.files].map((f, i) => ({
 			name: f.name.replace(/\.[^.]+$/, ""),
 			artist: "Локальный файл",
+			local: true,
 			album: "Мои файлы",
 			id: all.length + i,
 			url: URL.createObjectURL(f),
@@ -428,7 +457,6 @@ function App() {
 		a.pause();
 		a.removeAttribute("src");
 		setDuration(0);
-		if (current.url) a.src = current.url;
 		a.load();
 	}, [current.id]);
 	useEffect(() => {
@@ -439,19 +467,9 @@ function App() {
 			audio.current.pause();
 			return;
 		}
-		setHistory((h) =>
-			[current.id, ...h.filter((i) => i !== current.id)].slice(0, 35),
-		);
-		if (current.url) {
-			startAudio();
-			return;
-		}
-		const clock = setInterval(() => setElapsed((t) => t + 1), 1000);
-		return () => clearInterval(clock);
+
+		startAudio();
 	}, [playing, current.id]);
-	useEffect(() => {
-		if (playing && !current.url && elapsed >= total) next(1, true);
-	}, [elapsed]);
 	useEffect(() => {
 		const keydown = (e) => {
 			if (e.key === "Escape") {
@@ -475,13 +493,6 @@ function App() {
 				e.preventDefault();
 				setPlaying(!playing);
 			}
-			if (
-				__PREVIEW__ &&
-				page === "home" &&
-				!panel &&
-				["ArrowRight", "ArrowLeft"].includes(e.key)
-			)
-				cycle(e.key === "ArrowRight" ? 1 : -1);
 		};
 		window.addEventListener("keydown", keydown);
 		return () => window.removeEventListener("keydown", keydown);
@@ -527,7 +538,7 @@ function App() {
 							</button>
 							<button
 								className="albumlink"
-								onClick={() => go(t.url ? "files" : "album/" + t.art)}
+								onClick={() => go(t.local ? "files" : "album/" + t.id)}
 							>
 								{t.album}
 							</button>
@@ -603,12 +614,9 @@ function App() {
 		);
 	}
 	function refreshMix() {
-		const ids = recommend(mixID, fav, history);
-		if (!ids.length) {
-			notify("Пока нет новых рекомендаций");
-			return;
-		}
-		setMixList(mixList.map((m, i) => (i === mixID ? { ...mix, ids } : m)));
+		const refreshed = makeMix(data, mix.kind, fav, history);
+		if (!refreshed) return notify("Пока нет новых рекомендаций");
+		setMixList(mixList.map((m, i) => (i === mixID ? refreshed : m)));
 		notify("Подборка обновлена");
 	}
 	function changeMix(d) {
@@ -639,7 +647,7 @@ function App() {
 	function bundle(id) {
 		return (
 			<div className="bundle">
-				{mixes[id].art.map((n, i) => (
+				{mixList[id].art.map((n, i) => (
 					<Cover n={n} key={i} cls={"record r" + i} />
 				))}
 			</div>
@@ -664,7 +672,7 @@ function App() {
 							cls="glass"
 							onClick={() => play(shuffle(mix.ids))}
 						/>
-						{mixID !== 2 && (
+						{mix.kind < 2 && (
 							<Icon
 								label="Обновить подборку"
 								icon={RefreshCw}
@@ -715,9 +723,9 @@ function App() {
 	function shelf(people = false) {
 		return (
 			<Shelf
-				ids={people ? artists : albums}
+				ids={(people ? artists : albums).slice(0, 30)}
 				people={people}
-				onPlay={(id) => play(byArt(id))}
+				onPlay={(id) => play(data.group(id, people))}
 				onSelect={(id) =>
 					go(
 						id === undefined
@@ -731,24 +739,33 @@ function App() {
 		);
 	}
 	function historySection(p) {
+		const people = false;
+		const recentFallback =
+			p === "recent" && !history.length && data.recentRecords.length;
+		const tracks = recentFallback ? data.recentRecords : base[p];
+		if (!tracks.length) return null;
+
 		return (
 			<section>
 				<Title
 					right={
-						<button className="subtle" onClick={() => go(p)}>
+						<button
+							className="subtle"
+							onClick={() => go(recentFallback ? "recentAlbums" : p)}
+						>
 							Показать всё <ChevronRight size={16} />
 						</button>
 					}
 				>
 					{sections[p]}
 				</Title>
-				{p === "new" ? (
+				{p === "new" || recentFallback ? (
 					<div className="shelf">
-						{base.new.map((id) => (
+						{tracks.slice(0, 24).map((id) => (
 							<Tile
 								key={id}
 								id={id}
-								onPlay={(id) => play(byArt(id))}
+								onPlay={(id) => play(data.group(id, people))}
 								onSelect={(id) => go("album/" + id)}
 							/>
 						))}
@@ -768,87 +785,6 @@ function App() {
 				{historySection("top")}
 			</>
 		);
-		if (variant === 1)
-			return (
-				<>
-					<div className="split">
-						<div className="feature">
-							<button
-								aria-label={"Открыть " + mix.name}
-								onClick={() => go("mix/" + mixID)}
-							>
-								<Cover n={mix.art[1]} />
-							</button>
-							<h1>{mix.name}</h1>
-							<div className="row">
-								{mixPlay(mix)}
-								<Icon
-									icon={RefreshCw}
-									label="Сменить микс"
-									onClick={() => changeMix(1)}
-								/>
-							</div>
-						</div>
-						<div>
-							<Title
-								right={
-									<button className="subtle" onClick={() => go("mix/" + mixID)}>
-										Все треки
-									</button>
-								}
-							>
-								Для тебя
-							</Title>
-							{trackRows(mix.ids, 6, "mini")}
-						</div>
-					</div>
-					{favorites()}
-					{shelf()}
-					{lower}
-				</>
-			);
-		if (variant === 2)
-			return (
-				<>
-					<Title>Подборки для тебя</Title>
-					<div className="posters">
-						{mixList.map((m, i) => (
-							<div key={i} style={{ "--tone": m.tone }}>
-								<button onClick={() => go("mix/" + i)}>
-									{bundle(i)}
-									<strong>{m.name}</strong>
-								</button>
-								<Icon
-									cls="pop"
-									icon={Play}
-									solid
-									label={"Слушать " + m.name}
-									onClick={() => play(m.ids)}
-								/>
-							</div>
-						))}
-					</div>
-					<div className="columns">
-						<section>
-							<Title
-								right={
-									<button className="subtle" onClick={() => go("fav")}>
-										Все треки
-									</button>
-								}
-							>
-								Избранное
-							</Title>
-							{trackRows(fav, 6, "mini")}
-						</section>
-						{historySection("recent")}
-					</div>
-					{shelf()}
-					{shelf(true)}
-					{historySection("new")}
-					{historySection("top")}
-				</>
-			);
 		return (
 			<>
 				{banner()}
@@ -859,7 +795,11 @@ function App() {
 		);
 	}
 	function view() {
-		const grid = page === "artists" || page === "albums" || page === "new",
+		const grid =
+				page === "artists" ||
+				page === "recentAlbums" ||
+				page === "albums" ||
+				page === "new",
 			people = page === "artists";
 		return (
 			<div className="page">
@@ -871,7 +811,9 @@ function App() {
 						<h1>{pageTitle}</h1>
 						{album && (
 							<p>
-								{album.artist} · {album.year}
+								{kind === "artist"
+									? content.length + " комп."
+									: [album.artist, album.year].filter(Boolean).join(" · ")}
 							</p>
 						)}
 						{page === "files" && (
@@ -898,34 +840,48 @@ function App() {
 				</div>
 				{page === "genres" ? (
 					<div className="genres">
-						{[...new Set(library.map((t) => t.genre))].map((g) => (
+						{data.genres.slice(0, limit).map(({ genre: g, art }) => (
 							<button key={g} onClick={() => go("genre/" + g)}>
-								<Cover n={library.find((t) => t.genre === g).art} />
+								<Cover n={art} />
 								<strong>{g}</strong>
 							</button>
 						))}
 					</div>
 				) : grid ? (
 					<div className="grids">
-						{content.map((id) => (
+						{content.slice(0, limit).map((id) => (
 							<Tile
 								key={id}
 								{...{ id, people }}
 								onSelect={(id) => go((people ? "artist/" : "album/") + id)}
-								onPlay={(id) => play(byArt(id))}
+								onPlay={(id) => play(data.group(id, people))}
 							/>
 						))}
 					</div>
+				) : loadingList ? (
+					<p>Загружаем плейлист…</p>
 				) : content.length ? (
-					trackRows(content)
+					trackRows(content, limit)
 				) : (
 					<p>
 						{page === "search"
 							? "Ничего не нашлось. Попробуй другое название."
 							: page === "files"
 								? "Выбранная музыка останется на твоём устройстве."
-								: "Добавь сюда треки через меню песни."}
+								: list?.key
+									? "В плейлисте нет доступных треков."
+									: page === "recent"
+										? "Пока нет истории прослушиваний."
+										: "Добавь сюда треки через меню песни."}
 					</p>
+				)}
+				{(page === "genres" ? data.genres.length : content.length) > limit && (
+					<button
+						className="more primary"
+						onClick={() => setLimit(limit + 100)}
+					>
+						Показать ещё
+					</button>
 				)}
 			</div>
 		);
@@ -946,6 +902,9 @@ function App() {
 					addList(e.target.titleInput.value);
 				}}
 			>
+				<small>
+					Новый плейлист будет доступен до обновления библиотеки или выхода.
+				</small>
 				<input
 					required
 					maxLength={50}
@@ -981,7 +940,21 @@ function App() {
 						{queue.length <= index + 1 ? (
 							<p>Очередь пуста</p>
 						) : (
-							trackRows(queue.slice(index + 1), queue.length, "queue")
+							<>
+								{trackRows(
+									queue.slice(index + 1, index + 1 + queueLimit),
+									queueLimit,
+									"queue",
+								)}
+								{queue.length > index + 1 + queueLimit && (
+									<button
+										className="more primary"
+										onClick={() => setQueueLimit(queueLimit + 80)}
+									>
+										Показать ещё
+									</button>
+								)}
+							</>
 						)}
 					</>
 				)}
@@ -995,41 +968,48 @@ function App() {
 					</>
 				)}
 				{panel === "add" &&
-					lists.map((l, i) => (
-						<button
-							className="link"
-							key={i}
-							onClick={() => {
-								if (!l.ids.includes(picked)) {
-									setLists(
-										lists.map((x, k) =>
-											k === i ? { ...l, ids: [...l.ids, picked] } : x,
-										),
-									);
-									notify("Добавлено в «" + l.title + "»");
-								}
-								close();
-							}}
-						>
-							<Cover n={all[l.ids[0]]?.art} />
-							{l.title}
-							{l.ids.includes(picked) && <Check size={17} />}
-						</button>
-					))}
+					lists.map(
+						(l, i) =>
+							!l.key && (
+								<button
+									className="link"
+									key={i}
+									onClick={() => {
+										if (!l.ids.includes(picked)) {
+											setLists(
+												lists.map((x, k) =>
+													k === i ? { ...l, ids: [...l.ids, picked] } : x,
+												),
+											);
+											notify("Добавлено в «" + l.title + "»");
+										}
+										close();
+									}}
+								>
+									<Cover n={l.cover || all[l.ids[0]]?.art} />
+									{l.title}
+									{l.ids.includes(picked) && <Check size={17} />}
+								</button>
+							),
+					)}
 				{(panel === "add" || panel === "create") && form}
 				{(panel === "profile" || panel === "settings") && (
 					<>
 						<div className="row">
-							<span className="avatar">К</span>
+							<span className="avatar">{initial}</span>
 							<div className="meta">
-								<strong>Кирилл</strong>
-								<small>Демопрофиль</small>
+								<strong>{account.user}</strong>
+								<small>{new URL(account.server).host}</small>
 							</div>
 						</div>
 						<p>
-							Треки в деморежиме вымышленные и звучать не будут. Чтобы услышать
-							музыку, выбери аудиофайлы с устройства.
+							{library.length.toLocaleString("ru")} треков ·{" "}
+							{albums.length.toLocaleString("ru")} альбомов
 						</p>
+						<button className="link" onClick={reload}>
+							<RefreshCw />
+							Обновить библиотеку
+						</button>
 						<button className="link" onClick={() => files.current.click()}>
 							<FolderOpen />
 							Открыть музыку
@@ -1038,20 +1018,9 @@ function App() {
 							<SlidersHorizontal />
 							Компактный вид {dense && <Check size={18} />}
 						</button>
-						<button
-							className="link"
-							onClick={() => {
-								setSwitch(!showSwitch);
-								go("home");
-							}}
-						>
-							<LayoutGrid />
-							Варианты главной {showSwitch && <Check size={18} />}
+						<button className="link" onClick={logout}>
+							Выйти из аккаунта
 						</button>
-						<p>
-							Настройки, очередь и избранное сохраняются до перезагрузки
-							страницы.
-						</p>
 					</>
 				)}
 			</aside>
@@ -1097,327 +1066,339 @@ function App() {
 		);
 	}
 	return (
-		<div
-			className={
-				"app " +
-				(compact ? "compact " : "") +
-				(mobile ? "mobile " : "") +
-				(dense ? "dense" : "")
-			}
-			onClick={() => setMenu(null)}
-		>
-			<audio
-				ref={audio}
-				onLoadedMetadata={() =>
-					setDuration(
-						Number.isFinite(audio.current.duration)
-							? audio.current.duration
-							: 0,
-					)
+		<Catalog.Provider value={library}>
+			<div
+				className={
+					"app " +
+					(compact ? "compact " : "") +
+					(mobile ? "mobile " : "") +
+					(dense ? "dense" : "")
 				}
-				onTimeUpdate={() => {
-					if (current.url) setElapsed(audio.current.currentTime);
-				}}
-				onEnded={() => next(1, true)}
-				onError={() => {
-					if (current.url) {
-						notify("Не удалось воспроизвести файл");
-						setPlaying(false);
-					}
-				}}
-			/>
-			<input
-				type="file"
-				ref={files}
-				multiple
-				accept="audio/*,.flac,.ogg,.m4a,.mp3,.wav"
-				hidden
-				onChange={loadFiles}
-			/>
-			<aside className="rail">
-				<button
-					aria-label="Sawn Music"
-					className="brand"
-					onClick={() => go("home")}
-				>
-					<span className="wordmark" />
-					<span className="musicword">music</span>
-				</button>
-				<nav>
-					{nav.map(([p, I]) => (
-						<button
-							title={sections[p]}
-							className={"link " + (page === p ? "selected" : "")}
-							key={p}
-							onClick={() => go(p)}
-						>
-							<I
-								size={21}
-								fill={
-									(p === "home" && page === p) || p === "fav"
-										? "currentColor"
-										: "none"
-								}
-							/>
-							<span>{sections[p]}</span>
-						</button>
-					))}
-				</nav>
-				<div className="divider" />
-				<div className="playlisthead">
-					<b>Плейлисты</b>
-					<Icon
-						label="Создать плейлист"
-						icon={Plus}
-						size={19}
-						onClick={() => {
-							setPicked(null);
-							togglePanel("create");
-						}}
-					/>
-				</div>
-				<div className="playlists">
-					{lists.map((l, i) => (
-						<button
-							key={i}
-							title={l.title}
-							className={"link " + (page === "list/" + i ? "selected" : "")}
-							onClick={() => go("list/" + i)}
-						>
-							<Cover n={all[l.ids[0]]?.art} />
-							<span className="meta">
-								<strong>{l.title}</strong>
-								<small>{l.ids.length} комп.</small>
-							</span>
-						</button>
-					))}
-				</div>
-				<div className="railfoot">
-					<button
-						className="link files"
-						title="Мои файлы"
-						onClick={() => go("files")}
-					>
-						<FolderOpen size={20} />
-						<span>Мои файлы</span>
-					</button>
-					<button
-						className="connection"
-						title="Деморежим"
-						onClick={() => togglePanel("profile")}
-					>
-						<i />
-						<span>Деморежим</span>
-					</button>
-				</div>
-			</aside>
-			<header>
-				<div className="row tools">
-					<Icon
-						cls="burger"
-						icon={Menu}
-						label="Открыть меню"
-						onClick={() => {
-							setMobile(true);
-							setPanel("");
-						}}
-					/>
-					<Icon
-						cls="collapse"
-						icon={PanelLeft}
-						label={compact ? "Развернуть меню" : "Свернуть меню"}
-						size={19}
-						onClick={() => setCompact(!compact)}
-					/>
-					<Icon
-						cls="prev"
-						icon={ChevronLeft}
-						label="Назад"
-						disabled={!pos && !query}
-						onClick={() => move(-1)}
-					/>
-					<Icon
-						cls="forward"
-						icon={ChevronRight}
-						label="Вперёд"
-						disabled={pos === trail.length - 1 || !!query}
-						onClick={() => move(1)}
-					/>
-				</div>
-				<label className="search">
-					<Search size={19} />
-					<input
-						ref={input}
-						value={query}
-						placeholder="Что хочешь послушать?"
-						aria-label="Поиск музыки"
-						onFocus={close}
-						onChange={(e) => {
-							setQuery(e.target.value);
-							main.current.scrollTop = 0;
-						}}
-					/>
-					{query ? (
-						<Icon
-							label="Очистить поиск"
-							size={16}
-							icon={X}
-							onClick={() => setQuery("")}
-						/>
-					) : (
-						<kbd>Ctrl K</kbd>
-					)}
-				</label>
-				<div className="row account">
-					<Icon
-						icon={Settings}
-						label="Настройки"
-						size={21}
-						onClick={() => togglePanel("settings")}
-					/>
-					<button
-						className="avatar"
-						aria-label="Профиль"
-						onClick={() => togglePanel("profile")}
-					>
-						К
-					</button>
-				</div>
-			</header>
-			<main
-				ref={main}
-				onClick={() => {
-					if (panel) close();
-				}}
+				onClick={() => setMenu(null)}
 			>
-				{page === "home" ? home() : view()}
-			</main>
-			{mobile && (
-				<button className="scrim" onClick={close} aria-label="Закрыть меню" />
-			)}
-			{panel && sidePanel()}
-			<footer>
-				<div className="footLeft row">
-					<button className="row current" onClick={() => togglePanel("now")}>
-						<Cover n={current.art} />
-						<span className="meta">
-							<strong>{current.name}</strong>
-							<small>{current.artist}</small>
-						</span>
-					</button>
-					{heart(current.id)}
-				</div>
-				<div className="middle">
-					<div className="row controls">{controls()}</div>
-					<div className="row progress">
-						<span>{time(elapsed)}</span>
-						<input
-							aria-label="Перемотка"
-							type="range"
-							min="0"
-							max={total || 1}
-							step="0.1"
-							value={Math.min(total, elapsed)}
-							style={{ "--value": (total ? (elapsed * 100) / total : 0) + "%" }}
-							onChange={(e) => seek(+e.target.value)}
-						/>
-						<span>{time(total)}</span>
-					</div>
-				</div>
-				<div className="row footRight">
-					<button
-						className="quality"
-						title="Источник трека"
-						onClick={() => togglePanel("profile")}
-					>
-						{current.url ? "LOCAL" : "DEMO"}
-					</button>
-					<Icon
-						icon={ListMusic}
-						cls={panel === "queue" ? "accent" : ""}
-						label="Очередь"
-						onClick={() => togglePanel("queue")}
-					/>
-					<div
-						className="row volume"
-						onWheel={(e) =>
-							setVolume(
-								Math.min(100, Math.max(0, volume - Math.sign(e.deltaY) * 4)),
-							)
+				<audio
+					preload="none"
+					ref={audio}
+					onLoadedMetadata={() =>
+						setDuration(
+							Number.isFinite(audio.current.duration)
+								? audio.current.duration
+								: 0,
+						)
+					}
+					onTimeUpdate={() => {
+						if (current.url) setElapsed(audio.current.currentTime);
+					}}
+					onPlaying={() =>
+						setHistory((h) =>
+							h[0] === current.id
+								? h
+								: [current.id, ...h.filter((i) => i !== current.id)].slice(
+										0,
+										100,
+									),
+						)
+					}
+					onEnded={() => next(1, true)}
+					onError={() => {
+						if (current.url) {
+							notify("Не удалось воспроизвести файл");
+							setPlaying(false);
 						}
+					}}
+				/>
+				<input
+					type="file"
+					ref={files}
+					multiple
+					accept="audio/*,.flac,.ogg,.m4a,.mp3,.wav"
+					hidden
+					onChange={loadFiles}
+				/>
+				<aside className="rail">
+					<button
+						aria-label="Sawn Music"
+						className="brand"
+						onClick={() => go("home")}
 					>
+						<span className="wordmark" />
+						<span className="musicword">music</span>
+					</button>
+					<nav>
+						{nav.map(([p, I]) => (
+							<button
+								title={sections[p]}
+								className={"link " + (page === p ? "selected" : "")}
+								key={p}
+								onClick={() => go(p)}
+							>
+								<I
+									size={21}
+									fill={
+										(p === "home" && page === p) || p === "fav"
+											? "currentColor"
+											: "none"
+									}
+								/>
+								<span>{sections[p]}</span>
+							</button>
+						))}
+					</nav>
+					<div className="divider" />
+					<div className="playlisthead">
+						<b>Плейлисты</b>
 						<Icon
-							icon={volume ? Volume2 : VolumeX}
+							label="Создать плейлист"
+							icon={Plus}
 							size={19}
-							label={volume ? "Выключить звук" : "Включить звук"}
 							onClick={() => {
-								if (volume) lastVolume.current = volume;
-								setVolume(volume ? 0 : lastVolume.current);
+								setPicked(null);
+								togglePanel("create");
 							}}
 						/>
-						<input
-							type="range"
-							aria-label="Громкость"
-							value={volume}
-							style={{ "--value": volume + "%" }}
-							onChange={(e) => setVolume(+e.target.value)}
+					</div>
+					<div className="playlists">
+						{lists.map((l, i) => (
+							<button
+								key={i}
+								title={l.title}
+								className={"link " + (page === "list/" + i ? "selected" : "")}
+								onClick={() => go("list/" + i)}
+							>
+								<Cover n={l.cover || all[l.ids[0]]?.art} />
+								<span className="meta">
+									<strong>{l.title}</strong>
+									<small>{l.count ?? l.ids.length} комп.</small>
+								</span>
+							</button>
+						))}
+					</div>
+					<div className="railfoot">
+						<button
+							className="link files"
+							title="Мои файлы"
+							onClick={() => go("files")}
+						>
+							<FolderOpen size={20} />
+							<span>Мои файлы</span>
+						</button>
+						<button
+							className="connection"
+							title="Navidrome"
+							onClick={() => togglePanel("profile")}
+						>
+							<i />
+							<span>Navidrome</span>
+						</button>
+					</div>
+				</aside>
+				<header>
+					<div className="row tools">
+						<Icon
+							cls="burger"
+							icon={Menu}
+							label="Открыть меню"
+							onClick={() => {
+								setMobile(true);
+								setPanel("");
+							}}
+						/>
+						<Icon
+							cls="collapse"
+							icon={PanelLeft}
+							label={compact ? "Развернуть меню" : "Свернуть меню"}
+							size={19}
+							onClick={() => setCompact(!compact)}
+						/>
+						<Icon
+							cls="prev"
+							icon={ChevronLeft}
+							label="Назад"
+							disabled={!pos && !query}
+							onClick={() => move(-1)}
+						/>
+						<Icon
+							cls="forward"
+							icon={ChevronRight}
+							label="Вперёд"
+							disabled={pos === trail.length - 1 || !!query}
+							onClick={() => move(1)}
 						/>
 					</div>
-					<Icon
-						icon={Maximize2}
-						size={17}
-						label="Сейчас играет"
-						cls="expand"
-						onClick={() => togglePanel("now")}
-					/>
-				</div>
-			</footer>
-			{menu && (
-				<div className="context" style={{ left: menu.x, top: menu.y }}>
-					<strong>{all[menu.id].name}</strong>
-					<button onClick={() => play([menu.id])}>
-						<Play />
-						Слушать
-					</button>
-					<button onClick={() => toggleFav(menu.id)}>
-						<Heart />
-						{fav.includes(menu.id) ? "Убрать из избранного" : "В избранное"}
-					</button>
-					<button
-						onClick={() => {
-							setQueue([
-								...queue.slice(0, index + 1),
-								menu.id,
-								...queue.slice(index + 1),
-							]);
-							notify("Трек будет следующим");
-						}}
-					>
-						<ListMusic />
-						Слушать следующим
-					</button>
-					<button onClick={() => toggleList(menu.id)}>
-						<ListPlus />В плейлист
-					</button>
-					{!all[menu.id].url && (
-						<button onClick={() => go("album/" + all[menu.id].art)}>
-							<Disc3 />К альбому
+					<label className="search">
+						<Search size={19} />
+						<input
+							ref={input}
+							value={query}
+							placeholder="Что хочешь послушать?"
+							aria-label="Поиск музыки"
+							onFocus={close}
+							onChange={(e) => {
+								setLimit(100);
+								setQuery(e.target.value);
+								main.current.scrollTop = 0;
+							}}
+						/>
+						{query ? (
+							<Icon
+								label="Очистить поиск"
+								size={16}
+								icon={X}
+								onClick={() => setQuery("")}
+							/>
+						) : (
+							<kbd>Ctrl K</kbd>
+						)}
+					</label>
+					<div className="row account">
+						<Icon
+							icon={Settings}
+							label="Настройки"
+							size={21}
+							onClick={() => togglePanel("settings")}
+						/>
+						<button
+							className="avatar"
+							aria-label="Профиль"
+							onClick={() => togglePanel("profile")}
+						>
+							{initial}
 						</button>
-					)}
-				</div>
-			)}
-			{notice && (
-				<div className="toast" role="status">
-					{notice}
-				</div>
-			)}
-			{__PREVIEW__ && page === "home" && showSwitch && !mobile && !panel && (
-				<PreviewSwitcher
-					{...{ variant, cycle }}
-					close={() => setSwitch(false)}
-				/>
-			)}
-		</div>
+					</div>
+				</header>
+				<main
+					ref={main}
+					onClick={() => {
+						if (panel) close();
+					}}
+				>
+					{page === "home" ? home() : view()}
+				</main>
+				{mobile && (
+					<button className="scrim" onClick={close} aria-label="Закрыть меню" />
+				)}
+				{panel && sidePanel()}
+				<footer>
+					<div className="footLeft row">
+						<button className="row current" onClick={() => togglePanel("now")}>
+							<Cover n={current.art} />
+							<span className="meta">
+								<strong>{current.name}</strong>
+								<small>{current.artist}</small>
+							</span>
+						</button>
+						{heart(current.id)}
+					</div>
+					<div className="middle">
+						<div className="row controls">{controls()}</div>
+						<div className="row progress">
+							<span>{time(elapsed)}</span>
+							<input
+								aria-label="Перемотка"
+								type="range"
+								min="0"
+								max={total || 1}
+								step="0.1"
+								value={Math.min(total, elapsed)}
+								style={{
+									"--value": (total ? (elapsed * 100) / total : 0) + "%",
+								}}
+								onChange={(e) => seek(+e.target.value)}
+							/>
+							<span>{time(total)}</span>
+						</div>
+					</div>
+					<div className="row footRight">
+						<button
+							className="quality"
+							title="Источник трека"
+							onClick={() => togglePanel("profile")}
+						>
+							{current.local
+								? "LOCAL"
+								: current.format?.toUpperCase() || "NAVIDROME"}
+						</button>
+						<Icon
+							icon={ListMusic}
+							cls={panel === "queue" ? "accent" : ""}
+							label="Очередь"
+							onClick={() => togglePanel("queue")}
+						/>
+						<div
+							className="row volume"
+							onWheel={(e) =>
+								setVolume(
+									Math.min(100, Math.max(0, volume - Math.sign(e.deltaY) * 4)),
+								)
+							}
+						>
+							<Icon
+								icon={volume ? Volume2 : VolumeX}
+								size={19}
+								label={volume ? "Выключить звук" : "Включить звук"}
+								onClick={() => {
+									if (volume) lastVolume.current = volume;
+									setVolume(volume ? 0 : lastVolume.current);
+								}}
+							/>
+							<input
+								type="range"
+								aria-label="Громкость"
+								value={volume}
+								style={{ "--value": volume + "%" }}
+								onChange={(e) => setVolume(+e.target.value)}
+							/>
+						</div>
+						<Icon
+							icon={Maximize2}
+							size={17}
+							label="Сейчас играет"
+							cls="expand"
+							onClick={() => togglePanel("now")}
+						/>
+					</div>
+				</footer>
+				{menu && (
+					<div className="context" style={{ left: menu.x, top: menu.y }}>
+						<strong>{all[menu.id].name}</strong>
+						<button onClick={() => play([menu.id])}>
+							<Play />
+							Слушать
+						</button>
+						<button onClick={() => toggleFav(menu.id)}>
+							<Heart />
+							{fav.includes(menu.id) ? "Убрать из избранного" : "В избранное"}
+						</button>
+						<button
+							onClick={() => {
+								setQueue([
+									...queue.slice(0, index + 1),
+									menu.id,
+									...queue.slice(index + 1),
+								]);
+								notify("Трек будет следующим");
+							}}
+						>
+							<ListMusic />
+							Слушать следующим
+						</button>
+						<button onClick={() => toggleList(menu.id)}>
+							<ListPlus />В плейлист
+						</button>
+						{!all[menu.id].local && (
+							<button onClick={() => go("album/" + menu.id)}>
+								<Disc3 />К альбому
+							</button>
+						)}
+					</div>
+				)}
+				{notice && (
+					<div className="toast" role="status">
+						{notice}
+					</div>
+				)}
+			</div>
+		</Catalog.Provider>
 	);
 }
-createRoot(document.getElementById("root")).render(<App />);
+createRoot(document.getElementById("root")).render(<Session Player={App} />);

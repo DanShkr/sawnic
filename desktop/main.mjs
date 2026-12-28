@@ -1,0 +1,155 @@
+import {
+	app,
+	BrowserWindow,
+	protocol,
+	ipcMain,
+	safeStorage,
+	session,
+} from "electron";
+import { readFile, writeFile, rm, rename } from "node:fs/promises";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { Navidrome } from "./navidrome.mjs";
+
+app.setName("Sawn Music");
+protocol.registerSchemesAsPrivileged([
+	{
+		scheme: "sawn",
+		privileges: {
+			standard: true,
+			secure: true,
+			stream: true,
+			supportFetchAPI: true,
+		},
+	},
+]);
+if (!app.requestSingleInstanceLock()) app.quit();
+else app.whenReady().then(start);
+app.on("window-all-closed", () => app.quit());
+
+async function start() {
+	const win = new BrowserWindow({
+		width: 1420,
+		height: 940,
+		minWidth: 770,
+		minHeight: 580,
+		backgroundColor: "#111112",
+		title: "Sawn Music",
+		autoHideMenuBar: true,
+		show: false,
+		webPreferences: {
+			preload: path.join(import.meta.dirname, "preload.cjs"),
+			sandbox: true,
+			contextIsolation: true,
+			nodeIntegration: false,
+		},
+	});
+	win.removeMenu();
+	const page = path.join(app.getAppPath(), "dist/index.html");
+	const file = path.join(app.getPath("userData"), "account.bin");
+	let client;
+	const canSave = () =>
+		safeStorage.isEncryptionAvailable() &&
+		(process.platform !== "linux" ||
+			safeStorage.getSelectedStorageBackend() !== "basic_text");
+	const info = () => ({
+		user: client?.account.user,
+		server: client?.account.server,
+		canSave: canSave(),
+	});
+	function handle(name, fn) {
+		ipcMain.handle(name, async (e, ...args) => {
+			if (
+				e.sender !== win.webContents ||
+				e.senderFrame !== win.webContents.mainFrame ||
+				e.senderFrame.url !== pathToFileURL(page).href
+			)
+				throw new Error("untrusted");
+			try {
+				return await fn(...args);
+			} catch (err) {
+				throw new Error(
+					["login", "address", "empty", "pages", "api", "storage"].includes(
+						err.message,
+					)
+						? err.message
+						: "offline",
+				);
+			}
+		});
+	}
+	handle("restore", async () => {
+		if (!client && canSave()) {
+			try {
+				client = new Navidrome(
+					JSON.parse(safeStorage.decryptString(await readFile(file))),
+				);
+			} catch {}
+		}
+		return info();
+	});
+	handle("connect", async (input) => {
+		let next;
+		try {
+			next = new Navidrome(input);
+		} catch {
+			throw new Error("address");
+		}
+		await next.call("ping");
+		try {
+			if (input.remember && canSave()) {
+				await writeFile(
+					file + ".tmp",
+					safeStorage.encryptString(JSON.stringify(next.account)),
+					{ mode: 0o600 },
+				);
+				await rename(file + ".tmp", file);
+			} else await rm(file, { force: true });
+		} catch {
+			throw new Error("storage");
+		}
+		client = next;
+		return info();
+	});
+	handle("load", async () => {
+		const data = await client.load((n) => {
+			if (!win.isDestroyed()) win.webContents.send("progress", n);
+		});
+		if (!app.isPackaged)
+			console.info("Library loaded:", data.tracks.length, "tracks");
+		return data;
+	});
+	handle("disconnect", async () => {
+		await rm(file, { force: true });
+		client = undefined;
+		return info();
+	});
+	handle("star", async (id, liked) => {
+		if (typeof id !== "string" || typeof liked !== "boolean")
+			throw new Error("api");
+		await client.call(liked ? "star" : "unstar", { id });
+	});
+	handle(
+		"playlist",
+		async (id) =>
+			(await client.call("getPlaylist", { id })).playlist?.entry?.map(
+				(t) => t.id,
+			) || [],
+	);
+	protocol.handle("sawn", async (req) => {
+		try {
+			if (client) return await client.media(req);
+		} catch {}
+		return new Response(null, { status: 404 });
+	});
+	session.defaultSession.setPermissionRequestHandler((_, __, cb) => cb(false));
+	win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+	win.webContents.on("will-navigate", (e) => e.preventDefault());
+	app.on("second-instance", () => {
+		if (win.isMinimized()) win.restore();
+		win.show();
+		win.focus();
+	});
+	win.once("ready-to-show", () => win.show());
+	await win.loadFile(page);
+}
