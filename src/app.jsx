@@ -80,7 +80,8 @@ import {
 	Menu,
 } from "lucide-react";
 import { Lyrics, useAlbumFilter } from "./features";
-import { catalog, makeMix, recentAlbums } from "./library";
+import { RecentSwitch } from "./RecentSwitch";
+import { catalog, makeMix, recentAlbums, recentTracks } from "./library";
 const Catalog = createContext(null);
 const nav = [
 	["home", House],
@@ -158,11 +159,24 @@ function Cover({ n, cls = "" }) {
 		</span>
 	);
 }
-function Title({ children, right }) {
+function Title({ children, right, onOpen }) {
+	const { ui } = useLocale();
 	return (
 		<div className="section-title">
-			<h2>{children}</h2>
-			<div className="row">{right}</div>
+			<h2 className={onOpen ? "sectionLink" : undefined}>
+				{onOpen ? (
+					<button type="button" onClick={onOpen}>
+						<span>{children}</span>
+						<span className="subtle" aria-hidden="true">
+							{ui.showAll}
+							{!right && <ChevronRight size={16} />}
+						</span>
+					</button>
+				) : (
+					children
+				)}
+			</h2>
+			{right && <div className="row">{right}</div>}
 		</div>
 	);
 }
@@ -177,11 +191,9 @@ function Shelf({ title, ids, people, onSelect, onPlay }) {
 	return (
 		<section>
 			<Title
+				onOpen={() => onSelect()}
 				right={
 					<>
-						<button className="subtle" onClick={() => onSelect()}>
-							{ui.showAll}
-						</button>
 						<Icon
 							cls="round"
 							icon={ChevronLeft}
@@ -329,6 +341,14 @@ function App({ data: initialData, account, logout, setAccount }) {
 		"albumHistory." + sessionKey,
 		[],
 	);
+	const [showRecentAlbums, setShowRecentAlbums] = usePreference(
+		"showRecentAlbums",
+		false,
+	);
+	const recentSongs = useMemo(
+		() => recentTracks(data, albumHistory),
+		[data, albumHistory],
+	);
 	const recentShelf = useMemo(
 		() => recentAlbums(data, albumHistory),
 		[data, albumHistory],
@@ -474,7 +494,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 			albums,
 			artists,
 			songs: ids,
-			recent: recentShelf,
+			recent: showRecentAlbums ? recentShelf : recentSongs,
 			new: data.newest,
 
 			top: data.top,
@@ -488,7 +508,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 					)
 				: [],
 		};
-	}, [data, all, query, fav, recentShelf]);
+	}, [data, all, query, fav, recentShelf, recentSongs, showRecentAlbums]);
 	const albumFilter = useAlbumFilter(
 		data,
 		history,
@@ -1176,15 +1196,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 	function favorites() {
 		return (
 			<section>
-				<Title
-					right={
-						<button className="subtle" onClick={() => go("fav")}>
-							{ui.showAll} <ChevronRight size={16} />
-						</button>
-					}
-				>
-					{ui.fav}
-				</Title>
+				<Title onOpen={() => go("fav")}>{ui.fav}</Title>
 				<div className="favorites">
 					{fav.slice(0, 8).map((id, i) => {
 						const t = all[id];
@@ -1343,12 +1355,14 @@ function App({ data: initialData, account, logout, setAccount }) {
 		return (
 			<Shelf
 				title={ui[section]}
-				ids={base[section].slice(0, 30)}
+				ids={(section === "recent" ? recentShelf : base[section]).slice(0, 30)}
 				people={people}
 				onPlay={(id) => play(data.group(id, people))}
-				onSelect={(id) =>
-					go(id === undefined ? section : (people ? "artist/" : "album/") + id)
-				}
+				onSelect={(id) => {
+					if (id === undefined && section === "recent")
+						setShowRecentAlbums(true);
+					go(id === undefined ? section : (people ? "artist/" : "album/") + id);
+				}}
 			/>
 		);
 	}
@@ -1357,18 +1371,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 			tracks = base.top;
 		return (
 			<section>
-				<Title
-					right={
-						!!tracks.length && (
-							<button className="subtle" onClick={() => go(section)}>
-								{ui.showAll}
-								<ChevronRight size={16} />
-							</button>
-						)
-					}
-				>
-					{ui[section]}
-				</Title>
+				<Title onOpen={() => go(section)}>{ui[section]}</Title>
 				{tracks.length ? trackRows(tracks, 6) : <p>{ui.topEmpty}</p>}
 			</section>
 		);
@@ -1382,7 +1385,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 					shelf("recent")
 				) : (
 					<section>
-						<Title>{ui.recent}</Title>
+						<Title onOpen={() => go("recent")}>{ui.recent}</Title>
 						<p>{ui.historyEmpty}</p>
 					</section>
 				)}
@@ -1395,7 +1398,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 	function view() {
 		const grid =
 				page === "artists" ||
-				page === "recent" ||
+				(page === "recent" && showRecentAlbums) ||
 				page === "albums" ||
 				page === "new",
 			people = page === "artists";
@@ -1408,6 +1411,17 @@ function App({ data: initialData, account, logout, setAccount }) {
 					)}
 					<div>
 						<h1>{pageTitle}</h1>
+						{page === "recent" && (
+							<RecentSwitch
+								ui={ui}
+								albums={showRecentAlbums}
+								onChange={(albums) => {
+									setShowRecentAlbums(albums);
+									setLimit(100);
+									main.current.scrollTop = 0;
+								}}
+							/>
+						)}
 						{batch && (
 							<PlaylistDownload
 								key={list.key}

@@ -159,19 +159,19 @@ final class Library {
             .put("added",t.optString("created","")).put("liked",t.isNull("starred")?"":t.optString("starred"));
     }
     File file(String id)throws Exception{return new File(folder,digest("SHA-256",id));}
-    // Keep one representative track per album, scoped to this server and user.
+    // Preserve the existing per-account preference. Album deduplication now
+    // happens in the view so two songs from the same record stay in Tracks.
     JSONArray history(){
         try{return new JSONArray(prefs.getString("recentAlbums","[]"));}
         catch(JSONException e){return new JSONArray();}
     }
     void played(JSONObject song){
-        String id=song.optString("remote"), album=song.optString("albumKey");
+        String id=song.optString("remote");
         JSONArray before=history(),next=new JSONArray().put(id);
         if(id.equals(before.optString(0)))return;
-        for(int i=0;i<before.length()&&next.length()<80;i++){
+        for(int i=0;i<before.length()&&next.length()<100;i++){
             String old=before.optString(i);
-            JSONObject t=tracks.get(old);
-            if(!old.equals(id)&&(album.isEmpty()||t==null||!album.equals(t.optString("albumKey"))))next.put(old);
+            if(!old.isEmpty()&&!old.equals(id))next.put(old);
         }
         prefs.edit().putString("recentAlbums",next.toString()).apply();
     }
@@ -304,6 +304,7 @@ final class Library {
             .put("downloads",saved).put("offline",offline).put("localHistory",history())
             .put("tracks",new JSONArray(result.values()))
             .put("options",options)
+            .put("showRecentAlbums",prefs.getBoolean("showRecentAlbums",false))
             .put("wifi",prefs.getInt("wifi",0)).put("cell",prefs.getInt("cell",128));
     }
     String stream(String id,boolean fallback)throws Exception{

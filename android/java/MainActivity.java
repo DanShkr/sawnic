@@ -178,6 +178,9 @@ public final class MainActivity extends Activity {
                     if(p!=null && lib==Library.active)p.sleep(minutes);
                 });
                 break;
+            case "recentView":
+                lib.prefs.edit().putBoolean("showRecentAlbums",args.getBoolean("albums")).apply();
+                break;
             case "options":
                 SoundSettings.save(lib,args);
                 runOnUiThread(()->{

@@ -47,7 +47,13 @@ import {
 	playingTrack,
 	refreshPages,
 } from "./albums.js";
-import { catalog, makeMix, recentAlbums } from "../src/library.js";
+import { RecentSwitch } from "../src/RecentSwitch";
+import {
+	catalog,
+	makeMix,
+	recentAlbums,
+	recentTracks,
+} from "../src/library.js";
 import { recommend } from "../src/radio.js";
 import { createLocale } from "../src/i18n.js";
 
@@ -139,21 +145,37 @@ function Brand() {
 		</svg>
 	);
 }
-function MixCarousel({ mixes, ui, tracks, play, open, settings, offline }) {
+function MixCarousel({
+	mixes,
+	selectedMix,
+	ui,
+	tracks,
+	play,
+	open,
+	settings,
+	offline,
+}) {
 	const [active, setActive] = useState(0);
 	const rail = useRef(null);
 	const count = mixes.length;
 	// The extra slides let native scroll snapping run past either end.
 	const slides = count > 1 ? [mixes[count - 1], ...mixes, mixes[0]] : mixes;
 	useLayoutEffect(() => {
-		rail.current.scrollLeft = count > 1 ? rail.current.clientWidth : 0;
-		setActive(0);
-	}, [count]);
+		// Home is remounted after Back. A sync can reorder the available mixes.
+		const index = Math.max(
+			0,
+			mixes.findIndex((mix) => mix.kind === selectedMix.current),
+		);
+		rail.current.scrollLeft =
+			count > 1 ? (index + 1) * rail.current.clientWidth : 0;
+		setActive(index);
+	}, [mixes, selectedMix]);
 	function onScroll({ currentTarget: el }) {
 		const width = el.clientWidth;
 		if (!width || count < 2) return;
 		const x = el.scrollLeft;
 		const index = (Math.round(x / width) - 1 + count) % count;
+		selectedMix.current = mixes[index].kind;
 		setActive(index);
 		if (x <= 0.5 || x >= el.scrollWidth - width - 0.5) {
 			el.scrollLeft = (index + 1) * width;
@@ -165,7 +187,10 @@ function MixCarousel({ mixes, ui, tracks, play, open, settings, offline }) {
 				{slides.map((mix, slot) => {
 					const copy = count > 1 && (slot === 0 || slot === slides.length - 1);
 					const title = ui[mix.nameKey];
-					const view = () => open("group", { title, ids: mix.ids });
+					const view = () => {
+						selectedMix.current = mix.kind;
+						open("group", { title, ids: mix.ids });
+					};
 					return (
 						<div
 							className="hero"
@@ -330,6 +355,7 @@ function App() {
 			document.removeEventListener("visibilitychange", refresh);
 		};
 	}, [account?.user, account?.server]);
+	const selectedMix = useRef(0);
 	const mixes = useMemo(
 		() =>
 			db &&
@@ -339,6 +365,16 @@ function App() {
 		[db],
 	);
 	const tracks = db?.library;
+	const showRecentAlbums = !!account?.showRecentAlbums;
+	function setShowRecentAlbums(albums) {
+		if (showRecentAlbums === albums) return;
+		setAccount((prev) => ({ ...prev, showRecentAlbums: albums }));
+		call("recentView", { albums }).catch(() => notify(ui.storageError));
+	}
+	const recentSongs = useMemo(
+		() => (db ? recentTracks(db, history) : []),
+		[db, history],
+	);
 	const recent = useMemo(
 		() => (db ? recentAlbums(db, history) : []),
 		[db, history],
@@ -433,6 +469,7 @@ function App() {
 					initial.playlists = initial.playlists.filter(
 						(l) => !l.key.startsWith("sawnic-album:"),
 					);
+				selectedMix.current = 0;
 				setHistory(data.localHistory || []);
 				setLikedAlbums(new Set(data.starredAlbums));
 				initial.db = catalog(initial);
@@ -740,10 +777,18 @@ function App() {
 	}
 	function heading(section) {
 		return (
-			<div className="row heading">
-				<h2>{ui[section]}</h2>
-				{icon(ChevronRight, ui.showAll, () => go(section))}
-			</div>
+			<h2 className="heading shelfHeading">
+				<button
+					type="button"
+					onClick={() => {
+						if (section === "recent") setShowRecentAlbums(true);
+						go(section);
+					}}
+				>
+					{ui[section]}
+					<ChevronRight aria-hidden="true" />
+				</button>
+			</h2>
 		);
 	}
 	function tiles(ids, people = false) {
@@ -766,6 +811,7 @@ function App() {
 		return (
 			<>
 				<MixCarousel
+					selectedMix={selectedMix}
 					mixes={mixes}
 					ui={ui}
 					tracks={tracks}
@@ -968,7 +1014,7 @@ function App() {
 				albums: db.albums,
 				new: db.newest,
 				artists: db.artists,
-				recent,
+				recent: showRecentAlbums ? recent : recentSongs,
 			}[key] ||
 			db.ids;
 		const query = q.trim().toLowerCase();
@@ -980,18 +1026,25 @@ function App() {
 						.includes(query),
 				)
 			: source;
-		const grid = [
-			"new",
-			"albums",
-			"artists",
-			"recent",
-			"artistAlbums",
-		].includes(key);
+		const grid =
+			(key === "recent" && showRecentAlbums) ||
+			["new", "albums", "artists", "artistAlbums"].includes(key);
 		const batch = page.listKey
 			? files.playlist({ ids: source, title: page.title, key: page.listKey })
 			: null;
 		return (
 			<>
+				{key === "recent" && (
+					<RecentSwitch
+						ui={ui}
+						albums={showRecentAlbums}
+						onChange={(albums) => {
+							setShowRecentAlbums(albums);
+							setLimit(60);
+							scroll.current.scrollTop = 0;
+						}}
+					/>
+				)}
 				<label className="search">
 					<Search />
 					<input
@@ -1006,7 +1059,11 @@ function App() {
 				</label>
 				{!ids.length ? (
 					<p>
-						{key === "fav" && !source.length ? ui.emptyFavorites : ui.noResults}
+						{key === "recent" && !source.length
+							? ui.historyEmpty
+							: key === "fav" && !source.length
+								? ui.emptyFavorites
+								: ui.noResults}
 					</p>
 				) : grid ? (
 					<div className="grid">

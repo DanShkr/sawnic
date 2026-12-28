@@ -195,6 +195,10 @@ export function makeMix(data, kind, fav, history) {
 	};
 }
 
+export function recentTracks(db, localHistory) {
+	return [...new Set([...db.toIds(localHistory), ...db.recent])].slice(0, 100);
+}
+
 export function recentAlbums(db, localHistory) {
 	const seen = new Set();
 	return [...db.toIds(localHistory), ...db.recentRecords, ...db.recent].filter(

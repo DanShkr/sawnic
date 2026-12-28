@@ -27,6 +27,8 @@ Use **Previous**, **Play/Pause** and **Next** in the player. **Previous** restar
 
 With **Remember sign-in** enabled, Sawnic saves a separate local catalog for each server and user. After the first sync you can browse and press Play while the app checks for changes. A cached track still needs a connection unless you downloaded its audio. Signing out clears the catalog and keeps your downloads.
 
+Open **Recently played** in the desktop sidebar or in **Library** on Android. Switch between **Tracks** and **Albums**. Your device remembers the last view. Home always shows recently played albums, with one cover per album.
+
 Choose **Dark**, **Light**, **OLED black** or **Linen** in **Settings → Appearance** on desktop and Android. Ten accent colors are available. Each device remembers its own selection.
 
 ## Android

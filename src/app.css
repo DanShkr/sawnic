@@ -591,8 +591,34 @@ h2 {
 .section-title .row {
 	gap: 7px;
 }
-.subtle:has(+ .icon) {
-	margin-right: 9px;
+.sectionLink {
+	flex: 1;
+	min-width: 0;
+}
+.sectionLink > button {
+	width: 100%;
+	min-height: 40px;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	letter-spacing: inherit;
+	border-radius: 6px;
+}
+.sectionLink > button:is(:hover, :active):not(:disabled) {
+	color: inherit;
+	transform: none;
+}
+.sectionLink > button:hover > span:first-child {
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+.sectionLink .subtle {
+	flex-shrink: 0;
+	letter-spacing: normal;
+}
+.sectionLink > button:hover .subtle {
+	color: inherit;
 }
 .favorites {
 	display: grid;
@@ -947,6 +973,28 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 .pagehead h1 {
 	font-size: clamp(32px, 4cqw, 57px);
 	margin-bottom: 13px;
+}
+.recentSwitch {
+	display: inline-flex;
+	gap: 3px;
+	padding: 4px;
+	border-radius: 16px;
+	background: var(--card);
+	border: 1px solid var(--line);
+}
+.recentSwitch button {
+	padding: 8px 18px;
+	border-radius: 12px;
+	color: var(--muted);
+	font-size: 14px;
+	font-weight: 560;
+}
+.recentSwitch button:hover {
+	color: inherit;
+}
+.recentSwitch button[aria-pressed="true"] {
+	background: var(--base);
+	color: var(--active);
 }
 .pagehead .art {
 	width: 150px;
@@ -1376,9 +1424,6 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 	}
 	.subtle {
 		font-size: 12px;
-	}
-	.subtle:has(+ .icon) {
-		margin-right: 0;
 	}
 	h2 {
 		font-size: 19px;
