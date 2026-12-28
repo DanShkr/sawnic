@@ -1,10 +1,101 @@
-# <img src="assets/icon.png" width="48" height="48" alt="" align="absmiddle"> Sawnic
+# <img src="assets/icon.png" width="46" height="46" alt="" align="absmiddle"> Sawnic
 
-Sawnic is a desktop music player for [Navidrome](https://www.navidrome.org/) built with Electron and React. Connect your server to browse your library, discover tracks you haven’t played and listen at your own pace.
+Listen to your [Navidrome](https://www.navidrome.org/) library on Windows, Linux and Android. Find a new mix, play an album, follow synced lyrics or take your favorites offline.
 
-## Getting started
+## Download Sawnic 0.4.6
 
-You’ll need Node.js 22.12 or later, npm and a Navidrome account.
+**Choose one file for your device.** Each download includes the app. You only need your Navidrome server address and account to sign in.
+
+| Device | Download | How to install |
+| --- | --- | --- |
+| Windows x64 | [**Windows installer (.exe)**](https://github.com/shkregal/sawnic/releases/download/v0.4.6/Sawnic-0.4.6-Setup-x64.exe) | Run the installer. Open Sawnic from the Start menu or desktop. |
+| Ubuntu, Debian or Linux Mint x64 | [**Linux package (.deb)**](https://github.com/shkregal/sawnic/releases/download/v0.4.6/Sawnic-0.4.6-amd64.deb) | Open the file in your software installer and choose **Install**. |
+| Android 8.0 or later | [**Android app (.apk)**](https://github.com/shkregal/sawnic/releases/download/v0.4.6/Sawnic-0.4.6-Android.apk) | Open the APK on your phone and tap **Install**. Use an up-to-date Android System WebView. |
+| Other Linux x64 distributions | [**Portable AppImage**](https://github.com/shkregal/sawnic/releases/download/v0.4.6/Sawnic-0.4.6-linux-x86_64.AppImage) | Save the file, allow it to run as a program in **Properties → Permissions**, then open it. |
+
+The Windows installer is unsigned. The APK is signed and distributed directly through GitHub. See [release notes and checksums](https://github.com/shkregal/sawnic/releases/tag/v0.4.6) or [get the latest release](https://github.com/shkregal/sawnic/releases/latest).
+
+## First listen
+
+1. Enter **your own server URL**, including `https://`. On desktop, replace the prefilled address if you use a different server.
+2. Enter your Navidrome username and password. Enable **Remember sign-in** on a trusted device if you want to reopen downloaded music while offline.
+3. On **Home**, start **Your Mix** or open an album in **Recently played**. Mixes are built on your device from the music and history in your library.
+
+Use **Previous**, **Play/Pause** and **Next** in the player. **Previous** restarts the current song during playback and selects the previous song when paused. Select the artist under the title in the expanded player to open their music.
+
+## Android
+
+- **Home** shows up to four mixes. Swipe in either direction or tap a dot to switch. Tap the cover to explore a mix. Open an album to see its tracks and more releases by the artist.
+- **Now playing** opens when you tap the mini player. Use the microphone for lyrics and the list icon for the queue. Tap a timed lyric to seek or choose a song in the queue.
+- **Audio output** opens from the Cast icon at the top of Home or in the full player. It selects Android audio devices such as your phone or connected headphones. Chromecast streaming is not included.
+- **Background playback** works with the screen locked. Use the media notification or headset controls. The app pauses when it loses audio focus or headphones disconnect.
+- **Downloads** are available on albums, playlists and in the **…** menu of a track. Turn on automatic downloads for favorites in Settings if you want them. Downloads can use mobile data.
+- **Streaming quality** is set separately for Wi-Fi and mobile data. The defaults are Original and 128 kbps. Bitrate limits require transcoding on the server.
+- **Updates** are manual. Install the new APK over the previous version to keep your data.
+
+## Desktop listening
+
+- **Home** starts with Made for You on both desktop and Android. Favorites, Recently played albums, Recently added, Most played and Artists follow in that order. Each recently played album appears once. Open Albums from the sidebar to browse the full collection. Sawnic builds mixes locally from your favorites, genres, artists and available listening history.
+- **Library** supports album search and nine browsing modes. Press **Ctrl+K** to search. Select the heart on a track to update your favorites on the server.
+- **Sorting and filters** are available in Favorites, Artists, Tracks and Recently added. Choose a sort field, then use the arrow to reverse the order. Each view remembers its own sort. In Recently added you can combine a date range with a genre and search by album or artist.
+- **Autoplay** adds up to 15 recommendations near the end of the queue. It starts on and yields to repeat. Clear the queue to stop recommendations for this session or turn autoplay off in **Settings → Sound**.
+- **Track radio** starts from a track’s right-click or **…** menu. Refresh the selection, shuffle it or save it as a Navidrome playlist. Sawnic ranks tracks locally and uses similar songs from the server when available.
+- **Sleep timer** opens from **…** next to the current track in the player. Set a duration or stop at the end of the track. The last 15 seconds fade out. Select the moon to extend or cancel the timer.
+- **Normalize volume** in **Settings → Sound** starts off. Choose Quiet, Normal or Loud. Tracks without ReplayGain track gain stay unchanged. Sawnic limits boosts by the reported peak and avoids boosting when it is missing.
+- **Offline listening** is available through **Download** on a playlist or a track menu. Enable **Automatically download favorites** in Settings to save existing and new favorites. This is off by default. Removing a favorite keeps the downloaded copy. Use the track menu to remove it. Enable **Remember sign-in** before going offline to reopen your downloads after a restart. Signing out leaves the copies on disk for this account.
+- **Sound** is in **Settings → Sound**. The six-band equalizer starts off. Pick a preset or move a band by up to 12 dB. Double-click a slider to reset it. **Crossfade** starts at 0 seconds (off). Choose up to 12 seconds of overlap for automatic and manual track changes. Overlap is shortened for short tracks and when switching near the end of a song.
+- **Playback** remembers volume and mute across restarts. Shuffle follows the order shown in the queue, and **Play next** takes priority. Select the microphone to open lyrics from Navidrome. With [synced lyrics](https://opensubsonic.github.io/docs/endpoints/getlyricsbysongid/), select a line to jump to it.
+- **Track speed** is optional. Enable **Settings → General → Show speed controls in the player**, then select the speedometer. Choose a speed between 0.5× and 2×, or use the semitone buttons. Turn on **Preserve pitch** to change tempo alone. Double-click the slider to reset the speed. Sawnic remembers these choices per track on this device. Hiding the controls temporarily returns all tracks to 1×.
+- **Share a track** by right-clicking it or opening **⋯** and choosing **Copy link**. This creates a [public link](https://opensubsonic.github.io/docs/endpoints/createshare/) on your server for seven days and copies it to the clipboard. Anyone with the link can listen. Your account needs sharing permission.
+- **Playlists** are saved on Navidrome. Search by track title, artist or album and sort the view without changing the saved order. Create a playlist from the sidebar or add a track from its menu. You can rename and delete your own playlists and remove individual entries.
+- **Queue** remembers the order, current track, playback position, shuffle and repeat on this device for each server and account. The player starts paused. Drag a queue handle to reorder upcoming tracks, or focus it and press ↑ or ↓. System media controls work where supported.
+- **Listening history** is sent to your Navidrome server by default. Sawnic [reports playback](https://opensubsonic.github.io/docs/endpoints/scrobble/) when a track starts and counts a listen after half the track or four minutes, whichever comes first. Skipped sections do not count. To opt out, turn off **Settings → General → Send listening history to Navidrome**.
+
+Sawnic loads your catalog through [OpenSubsonic](https://opensubsonic.github.io/docs/endpoints/search3/) in batches of up to 500 tracks. It checks for changes every minute and when the window regains focus, with a full refresh every 15 minutes. This leaves the server’s scan schedule unchanged. If the player cannot open the original stream, it can request an MP3 stream from servers that support transcoding.
+
+## Desktop settings
+
+Open **Profile** to check your server connection. You can change the saved login preference in **Settings → General**. Signing out removes saved credentials.
+
+| Section | Options |
+| --- | --- |
+| General | Language, startup, minimize to tray, saved login, track speed controls, listening history and updates |
+| Sound | Autoplay, volume normalization, equalizer, presets and crossfade |
+| Appearance | Light or dark theme, six accent colors and compact layout |
+| Sidebar | Choose which library sections to show. The Sawnic logo always takes you home. |
+| Integrations | Share your current track through Discord Rich Presence |
+
+Choose a **Start page** in **Settings → General** to open a specific section after sign-in. The default is **Home**. Enable **Start Sawnic at login** to reveal **Start minimized**. This option only affects automatic login launches. It uses the tray when available and enabled, or the taskbar otherwise.
+
+By default, closing the window keeps music playing in the system tray when available. Choose **Quit** from the tray menu or press **Ctrl+Q** to exit.
+
+### Desktop playback controls
+
+Click the tray icon to hide the window or bring it back. A minimized window is restored. On Linux, the desktop determines how the tray icon is activated. Right-click the tray icon while signed in to go back, play or pause and skip ahead. The same controls appear in the Windows taskbar thumbnail. Minimize the window to keep the taskbar button visible when closing to tray is enabled.
+
+Linux desktops can use system media controls. For buttons directly under the window preview, the optional [Sawnic playback controls](cinnamon/sawnic-controls@sawnic) extension supports Cinnamon 6.6 with **Grouped window list** and thumbnails enabled.
+
+1. Copy the `sawnic-controls@sawnic` folder from `cinnamon/` into `~/.local/share/cinnamon/extensions/`. Linux packages also include it under `resources/cinnamon/`.
+2. Enable **Sawnic playback controls** in Cinnamon's Extensions settings.
+3. Hover over the Sawnic window in the grouped window list. Disable the extension at any time to remove the buttons.
+
+The extension uses a local socket in the user's private runtime directory. The player sends only the playback state and accepts previous, play/pause and next commands.
+
+### Discord Rich Presence
+
+Start the Discord desktop app, allow activity sharing in Discord and enable **Settings → Integrations → Discord Rich Presence** in Sawnic. The public Sawnic application ID is built in. While you listen, Sawnic sends the title, artist and playback timing to the local Discord client. Pausing clears the activity. Library URLs and Navidrome credentials stay out of the activity. See [Discord RPC](https://docs.discord.com/developers/topics/rpc).
+
+### Desktop updates
+
+Sawnic checks [GitHub Releases](https://github.com/shkregal/sawnic/releases) shortly after launch and every 12 hours. A new stable version triggers an in-app notification. Dismiss it once to hide that version or open the release page to review the changes. You can disable automatic checks or select **Check for updates** in **Settings → General**.
+
+**Install updates automatically** is off by default. Enable it in **Settings → General** on supported installations to download updates in the background and install on full exit. Closing to the tray keeps playback running and postpones installation. Linux packages may require administrator approval. For a source checkout, pull the changes, run `npm ci` and restart with `npm start`.
+
+Drafts, pre-releases and ordinary commits do not trigger notifications.
+
+## Build from source
+
+Development requires Node.js 22.12 or later and npm.
 
 ```sh
 git clone https://github.com/shkregal/sawnic.git
@@ -14,44 +105,21 @@ npm test
 npm start
 ```
 
-On Linux, you can use [Sawnic.sh](./Sawnic.sh) after the first build. Run `npm start` again to rebuild after changing the source.
+On Linux, use [Sawnic.sh](./Sawnic.sh) after the first build. Run `npm start` again to rebuild after changing the source.
 
-Enter your server URL, username and password on the sign-in screen. Remote servers require HTTPS. If your system provides secure storage, Sawnic can remember your login on this device. You can turn this off in **Settings → General**. Signing out removes the saved credentials.
+To build local x64 packages in `release/`, run `npm run package:win` on Windows or `npm run package:linux` on Linux. Both commands disable publishing. Cross-building the Windows installer on Linux also requires Wine.
 
-## Listening
+### Android build
 
-- **Home** shows personalized mixes, favorites, albums, artists, recently played tracks, new additions and your most played music. Sawnic builds mixes locally from your favorites, genres, artists and available listening history.
-- **Library** supports album search and nine browsing modes. Press **Ctrl+K** to search. Select the heart on a track to update your favorites on the server.
-- **Playback** supports seeking, shuffle, repeat and a queue. Select the microphone to open lyrics from Navidrome. With [synced lyrics](https://opensubsonic.github.io/docs/endpoints/getlyricsbysongid/), select a line to jump to it.
-- **Track speed** is optional. Enable **Settings → General → Show speed controls in the player**, then select the speedometer. Choose a speed between 0.5× and 2×, or use the semitone buttons. Turn on **Preserve pitch** to change tempo alone. Double-click the slider to reset the speed. Sawnic remembers these choices per track on this device. Hiding the controls temporarily returns all tracks to 1×.
-- **Playlists** from Navidrome are available for playback. New playlists and the queue last for the current session. Sawnic does not submit play counts to the server.
+To build the APK on Linux, install the desktop dependencies with `npm ci`, set `JAVA_HOME` to JDK 21 and `ANDROID_HOME` to an SDK with Android 35 and Build Tools 35.0.0. Run `bash android/build.sh` with zip and OpenSSL installed. The APK goes into `release/`. The first build creates a signing key and a passphrase in `~/.local/share/sawnic-signing` or `SAWNIC_KEY_DIR`. Keep both files private and backed up to sign future updates.
 
-Sawnic loads your catalog through [OpenSubsonic](https://opensubsonic.github.io/docs/endpoints/search3/) in batches of up to 500 tracks. It checks for changes every minute and when the window regains focus, with a full refresh every 15 minutes. This leaves the server’s scan schedule unchanged. If the player cannot open the original stream, it can request an MP3 stream from servers that support transcoding.
+### Publishing a release
 
-## Settings
-
-| Section | Options |
-| --- | --- |
-| General | Language, startup, minimize to tray, saved login, track speed controls and update checks |
-| Appearance | Light or dark theme, six accent colors and compact layout |
-| Sidebar | Choose which library sections to show. The Sawnic logo always takes you home. |
-| Integrations | Share your current track through Discord Rich Presence |
-
-By default, closing the window keeps music playing in the system tray when available. Choose **Quit** from the tray menu or press **Ctrl+Q** to exit.
-
-### Discord Rich Presence
-
-Start the Discord desktop app, allow activity sharing in Discord and enable **Settings → Integrations → Discord Rich Presence** in Sawnic. The public Sawnic application ID is built in. While you listen, Sawnic sends the title, artist and playback timing to the local Discord client. Pausing clears the activity. Library URLs and Navidrome credentials stay out of the activity. See [Discord RPC](https://docs.discord.com/developers/topics/rpc).
-
-### Updates
-
-Sawnic checks [GitHub Releases](https://github.com/shkregal/sawnic/releases) shortly after launch and every 12 hours. A new stable version triggers an in-app notification. Dismiss it once to hide that version or open the release page to review the changes. You can disable automatic checks or select **Check for updates** in **Settings → General**.
-
-Installation is manual. For a source checkout, pull the changes, run `npm ci` and restart with `npm start`. To announce a version, publish a stable GitHub release with a tag matching the version in `package.json`, such as `v0.4.0`. Drafts, pre-releases and ordinary commits do not trigger notifications.
+Use the tag `v` followed by the version in `package.json`. Upload all four packages, the Windows block map and the generated `latest.yml` and `latest-linux.yml` files from the same build. Verify the file hashes, update the download links above and attach `SHA256SUMS.txt`. Keep the original filenames.
 
 ## Localization
 
-English is the default. You can also choose Russian at sign-in or in **Settings → General**. Track titles and artist names appear as supplied by the server.
+English is the default. Choose Russian at sign-in, in **Settings → General** on desktop or in **Settings** on Android. Track titles and artist names appear as supplied by the server.
 
 To add a language, use [en.js](src/locales/en.js) as a template, register the new dictionary in [i18n.js](src/i18n.js) and run `npm test` to check translations, placeholders and plural forms.
 

@@ -1,8 +1,12 @@
+import { Downloads } from "./offline.mjs";
+import { installationManager } from "./installUpdates.mjs";
+import { playlistChange, copyTrackLink, reportPlay } from "./actions.mjs";
 import { releaseChecker } from "./updates.mjs";
 import { desktopIntegration } from "./integration.mjs";
 import {
 	app,
 	BrowserWindow,
+	clipboard,
 	protocol,
 	ipcMain,
 	safeStorage,
@@ -35,6 +39,7 @@ protocol.registerSchemesAsPrivileged([
 			secure: true,
 			stream: true,
 			supportFetchAPI: true,
+			corsEnabled: true,
 		},
 	},
 ]);
@@ -68,6 +73,7 @@ async function start() {
 	win.removeMenu();
 	const page = path.join(app.getAppPath(), "dist/index.html");
 	const file = path.join(app.getPath("userData"), "account.bin");
+	let downloads;
 	let client,
 		remembered = false;
 	const canSave = () =>
@@ -92,9 +98,15 @@ async function start() {
 				return await fn(...args);
 			} catch (err) {
 				throw new Error(
-					["login", "address", "empty", "pages", "api", "storage"].includes(
-						err.message,
-					)
+					[
+						"login",
+						"address",
+						"empty",
+						"pages",
+						"api",
+						"storage",
+						"changed",
+					].includes(err.message)
 						? err.message
 						: "offline",
 				);
@@ -104,7 +116,31 @@ async function start() {
 	const updates = releaseChecker(app.getVersion(), (url) =>
 		shell.openExternal(url),
 	);
-	handle("check-updates", updates.check);
+	let updater;
+	if (
+		app.isPackaged &&
+		(process.platform === "win32" ||
+			(process.platform === "linux" &&
+				(process.env.APPIMAGE ||
+					existsSync(path.join(process.resourcesPath, "package-type")))))
+	) {
+		try {
+			const { default: module } = await import("electron-updater");
+			updater = module.autoUpdater;
+			updater.logger = null;
+		} catch {
+			/* Manual release links still work without installer support. */
+		}
+	}
+	const installer = installationManager(updater, (state) => {
+		if (!win.isDestroyed()) win.webContents.send("install-state", state);
+	});
+	handle("auto-install", (value) => installer.enable(value));
+	handle("check-updates", async () => {
+		const result = await updates.check();
+		installer.offer(result.tag);
+		return result;
+	});
 	handle("open-release", updates.open);
 	handle("app-version", () => app.getVersion());
 	const integration = desktopIntegration(win, handle, icon);
@@ -156,10 +192,15 @@ async function start() {
 		await saveAccount(client.account, enabled);
 		return info();
 	});
-	handle("sync", () => client.sync());
+	handle("server-status", () => client.serverStatus());
+	handle("sync", () => downloads.library(true));
+	handle("downloads", () => [...downloads.available.keys()]);
+	handle("download", (id, save) => downloads.change(id, save));
 	handle("lyrics", (id, artist, title) => client.lyrics(id, artist, title));
 	handle("load", async () => {
-		const data = await client.load((n) => {
+		downloads = new Downloads(app.getPath("userData"), client);
+		await downloads.open();
+		const data = await downloads.library(false, (n) => {
 			if (!win.isDestroyed()) win.webContents.send("progress", n);
 		});
 		if (!app.isPackaged)
@@ -170,8 +211,23 @@ async function start() {
 		await saveAccount(null, false);
 		integration.clear();
 		client = undefined;
+		downloads = undefined;
 		return info();
 	});
+	handle("similar", async (artist) => {
+		if (typeof artist !== "string" || !artist || artist.length > 512) return [];
+		const result = await client.call(
+			"getSimilarSongs2",
+			{ id: artist, count: 60 },
+			3500,
+		);
+		return (result.similarSongs2?.song ?? []).map((t) => t.id);
+	});
+	handle("playlist-change", (change) => playlistChange(client, change));
+	handle("copy-track-link", (track) => copyTrackLink(client, track, clipboard));
+	handle("report-play", (track, submission) =>
+		reportPlay(client, track, submission),
+	);
 	handle("star", async (id, liked) => {
 		if (typeof id !== "string" || typeof liked !== "boolean")
 			throw new Error("api");
@@ -186,7 +242,7 @@ async function start() {
 	);
 	protocol.handle("sawnic", async (req) => {
 		try {
-			if (client) return await client.media(req);
+			if (client) return await (downloads ?? client).media(req);
 		} catch {}
 		return new Response(null, { status: 404 });
 	});

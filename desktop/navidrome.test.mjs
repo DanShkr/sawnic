@@ -72,6 +72,7 @@ test("Forward byte ranges for seeking and filter response headers", async () => 
 	assert.equal(r.status, 206);
 	assert.equal(r.headers.get("Content-Range"), "bytes 2-4/10");
 	assert.equal(r.headers.get("Set-Cookie"), null);
+	assert.equal(r.headers.get("Access-Control-Allow-Origin"), "file://");
 	assert.equal(await r.text(), "123");
 });
 test("Reject HTML responses in place of cover art", async () => {
@@ -99,4 +100,52 @@ test("Request original audio by default and MP3 only for fallback playback", asy
 		["mp3", "320"],
 		[null, null],
 	]);
+});
+
+test("failed playlist refresh preserves the last list until the server confirms a change", async () => {
+	const client = new Navidrome(account);
+	let response = {
+		playlists: { playlist: [{ id: "p1", name: "Test", songCount: 1 }] },
+	};
+	client.call = async (name, args) => {
+		if (name === "search3")
+			return { searchResult3: { song: args.songOffset ? [] : [{ id: "s" }] } };
+		if (name === "getPlaylists") {
+			if (!response) throw new Error("offline");
+			return response;
+		}
+		return {};
+	};
+	const first = await client.load();
+	assert.equal(first.playlists[0].key, "p1");
+	response = null;
+	const partial = await client.load();
+	assert.deepEqual(partial.playlists, first.playlists);
+	assert.equal(partial.playlistsUnavailable, true);
+	response = { playlists: {} };
+	const empty = await client.load();
+	assert.deepEqual(empty.playlists, []);
+	assert.equal(empty.playlistsUnavailable, false);
+});
+
+test("Profile distinguishes a working server from network and sign-in failures", async () => {
+	const client = new Navidrome(account);
+	for (const [result, expected] of [
+		[Response.json({ "subsonic-response": { status: "ok" } }), "online"],
+		[
+			Response.json({
+				"subsonic-response": { status: "failed", error: { code: 40 } },
+			}),
+			"unauthorized",
+		],
+		[new Response("offline", { status: 503 }), "offline"],
+		[new Response("not a Subsonic server"), "offline"],
+	]) {
+		client.request = async (url, options) => {
+			assert.equal(url, "https://music.example.org/base/rest/ping.view");
+			assert.ok(options.signal);
+			return result;
+		};
+		assert.equal(await client.serverStatus(), expected);
+	}
 });

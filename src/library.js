@@ -11,7 +11,14 @@ const date = (value) => Date.parse(value) || 0;
 // Keep slot IDs stable across Navidrome reordering. Removed songs stay out
 // of browse results but their metadata survives for a currently playing track.
 export function catalog(
-	{ tracks, favIds, playlists = [], recentAlbums = [], starredAlbums = [] },
+	{
+		tracks,
+		favIds,
+		offline = false,
+		playlists = [],
+		recentAlbums = [],
+		starredAlbums = [],
+	},
 	previous,
 ) {
 	const library = previous ? previous.library.slice() : [];
@@ -66,7 +73,11 @@ export function catalog(
 	];
 	const albums = unique(priority, (i) => library[i].albumKey);
 	const artists = unique(priority, (i) => library[i].artistKey);
-	const initialLists = playlists.map((l) => ({ ...l, ids: [] }));
+	const initialLists = playlists.map((l) => ({
+		...l,
+		ids: l.items ? toIds(l.items) : [],
+		loaded: !!l.items,
+	}));
 	const group = (id, people = false) => {
 		const key = people ? "artistKey" : "albumKey";
 		return ids
@@ -94,6 +105,7 @@ export function catalog(
 		artists,
 		newest,
 		initialLists,
+		offline,
 		group,
 		toIds,
 		recentRecords,
@@ -172,4 +184,16 @@ export function makeMix(data, kind, fav, history) {
 		ids: choices,
 		art: [1, 0, 2].map((n) => covers[n % covers.length]),
 	};
+}
+
+export function recentAlbums(db, localHistory) {
+	const seen = new Set();
+	return [...db.toIds(localHistory), ...db.recentRecords, ...db.recent].filter(
+		(id) => {
+			const album = db.library[id].albumKey;
+			if (seen.has(album)) return false;
+			seen.add(album);
+			return true;
+		},
+	);
 }

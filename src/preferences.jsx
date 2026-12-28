@@ -1,7 +1,10 @@
+import { AudioLines } from "lucide-react";
+import { bands, presets } from "./sound";
 import { UpdateSettings } from "./updates";
 import { useEffect, useRef, useState } from "react";
 import {
 	PanelsTopLeft,
+	LayoutGrid,
 	RotateCcw,
 	Palette,
 	PanelLeft,
@@ -128,6 +131,7 @@ export function PlaybackSettings({
 }
 const tabs = [
 	["general", PanelsTopLeft],
+	["sound", AudioLines],
 	["appearance", Palette],
 	["sidebar", PanelLeft],
 	["integrations", Plug],
@@ -142,6 +146,13 @@ export function Preferences({
 	setDense,
 	showSpeed,
 	setShowSpeed,
+	reportStats,
+	setReportStats,
+	files,
+	sound,
+	startPage,
+	startPages,
+	setStartPage,
 	sections,
 	hidden,
 	setHidden,
@@ -227,9 +238,42 @@ export function Preferences({
 				aria-labelledby={"tab-" + tab}
 			>
 				{error && <p role="alert">{ui.prefFailed}</p>}
+				{tab === "sound" && <SoundSettings {...sound} />}
 				{tab === "general" && (
 					<>
 						<LanguageSelect />
+						<div className="albumFilters startSection">
+							<LayoutGrid size={18} aria-hidden="true" />
+							<label htmlFor="startPage">{ui.startSection}</label>
+							<select
+								id="startPage"
+								value={startPage}
+								onChange={(e) => setStartPage(e.target.value)}
+							>
+								{startPages.map((key) => (
+									<option key={key} value={key}>
+										{ui[key]}
+									</option>
+								))}
+							</select>
+						</div>
+						<Toggle
+							label={ui.autoDownload}
+							checked={files.auto}
+							disabled={!files.ready}
+							onChange={files.enable}
+							description={
+								files.jobs.size
+									? ui.downloading + " " + files.jobs.size
+									: ui.autoDownloadHint
+							}
+						/>
+						<Toggle
+							label={ui.reportStats}
+							description={ui.statsHint}
+							checked={reportStats}
+							onChange={setReportStats}
+						/>
 						<Toggle
 							label={ui.showSpeed}
 							description={ui.speedHint}
@@ -244,6 +288,16 @@ export function Preferences({
 									disabled={busy}
 									onChange={(autostart) => update({ autostart })}
 								/>
+								{prefs.autostart && (
+									<div className="autostartChild">
+										<Toggle
+											label={ui.startMinimized}
+											checked={prefs.startMinimized}
+											disabled={busy}
+											onChange={(startMinimized) => update({ startMinimized })}
+										/>
+									</div>
+								)}
 								<Toggle
 									label={ui.closeToTray}
 									description={prefs.trayAvailable ? ui.trayHint : ui.noTray}
@@ -294,11 +348,12 @@ export function Preferences({
 								label={ui[key]}
 								icon={Icon}
 								checked={!hidden.includes(key)}
-								onChange={(on) =>
+								onChange={(on) => {
+									if (!on && startPage === key) setStartPage("home");
 									setHidden((prev) =>
 										on ? prev.filter((k) => k !== key) : [...prev, key],
-									)
-								}
+									);
+								}}
 							/>
 						))}
 						<button
@@ -363,5 +418,120 @@ export function Preferences({
 				)}
 			</div>
 		</>
+	);
+}
+
+function SoundSettings({
+	autoplay,
+	setAutoplay,
+	normalize,
+	setNormalize,
+	level,
+	setLevel,
+	eq,
+	setEq,
+	values,
+	setValues,
+	fade,
+	setSeconds,
+}) {
+	const { ui, number } = useLocale();
+	const time = fade ? number(fade) + " " + ui.secondsShort : ui.fadeOff;
+	function change(i, v) {
+		setValues(values.map((old, j) => (j === i ? v : old)));
+		setEq(true);
+	}
+	return (
+		<div className="soundPanel">
+			<Toggle
+				label={ui.autoplay}
+				description={ui.autoplayHint}
+				checked={autoplay}
+				onChange={setAutoplay}
+			/>
+			<Toggle
+				label={ui.normalize}
+				description={ui.normalizeHint}
+				checked={normalize}
+				onChange={setNormalize}
+			/>
+			{normalize && (
+				<div className="eqPresets" role="group" aria-label={ui.gainLevel}>
+					{["quiet", "normal", "loud"].map((l) => (
+						<button
+							type="button"
+							key={l}
+							aria-pressed={l === level}
+							onClick={() => setLevel(l)}
+						>
+							{ui[l]}
+						</button>
+					))}
+				</div>
+			)}
+			<Toggle label={ui.equalizer} checked={eq} onChange={setEq} />
+			<div className="eqPresets" role="group" aria-label={ui.eqPresets}>
+				{Object.entries(presets).map(([id, v]) => (
+					<button
+						type="button"
+						key={id}
+						aria-pressed={v.every((n, i) => values[i] === n)}
+						onClick={() => {
+							setValues(v);
+							setEq(true);
+						}}
+					>
+						{ui[id]}
+					</button>
+				))}
+			</div>
+			<div className="bands" data-enabled={eq}>
+				{bands.map((hz, i) => {
+					const v = values[i],
+						text = (v > 0 ? "+" : "") + number(v);
+					const label = hz >= 1000 ? number(hz / 1000) + "k" : number(hz);
+					return (
+						<label key={hz}>
+							<output>{text}</output>
+							<input
+								type="range"
+								min="-12"
+								max="12"
+								step="1"
+								value={v}
+								aria-label={hz + " " + ui.hz}
+								aria-valuetext={text + " " + ui.db}
+								style={{
+									"--low": Math.min(50, ((v + 12) * 100) / 24) + "%",
+									"--high": Math.max(50, ((v + 12) * 100) / 24) + "%",
+								}}
+								onChange={(e) => change(i, e.target.valueAsNumber)}
+								onDoubleClick={() => change(i, 0)}
+							/>
+							<span>{label}</span>
+						</label>
+					);
+				})}
+			</div>
+			<small className="eqCaption">{ui.eqHint}</small>
+			<div className="fadeControl">
+				<div className="speedHeading">
+					<label htmlFor="crossfade">{ui.crossfade}</label>
+					<output htmlFor="crossfade">{time}</output>
+				</div>
+				<input
+					id="crossfade"
+					type="range"
+					min="0"
+					max="12"
+					step="1"
+					value={fade}
+					aria-valuetext={time}
+					style={{ "--value": (fade / 12) * 100 + "%" }}
+					onChange={(e) => setSeconds(e.target.valueAsNumber)}
+				/>
+				<small>{ui.fadeHint}</small>
+			</div>
+		</div>
 	);
 }

@@ -16,6 +16,29 @@ const interval = 12 * 60 * 60 * 1000;
 export function UpdatesProvider({ children }) {
 	const { ui, format } = useLocale();
 	const [automatic, setAutomatic] = usePreference("automaticUpdates", true);
+	const [install, setInstall] = usePreference("autoInstall", false);
+	const [installer, setInstaller] = useState({
+		supported: false,
+		state: "idle",
+	});
+	useEffect(() => {
+		let active = true;
+		const stop = window.sawnic.installState((state) =>
+			setInstaller((prev) => ({ ...prev, state })),
+		);
+		window.sawnic
+			.autoInstall(automatic && install)
+			.then((value) => {
+				if (active) setInstaller(value);
+			})
+			.catch(() => {
+				if (active) setInstaller({ supported: false, state: "idle" });
+			});
+		return () => {
+			active = false;
+			stop();
+		};
+	}, [automatic, install]);
 	const [dismissed, dismiss] = usePreference("dismissedRelease", "");
 	const [version, setVersion] = useState("");
 	const [result, setResult] = useState({});
@@ -85,6 +108,9 @@ export function UpdatesProvider({ children }) {
 			value={{
 				automatic,
 				setAutomatic,
+				install,
+				setInstall,
+				installer,
 				version,
 				available,
 				checking,
@@ -100,6 +126,9 @@ export function UpdatesProvider({ children }) {
 					<ArrowUpCircle size={23} aria-hidden="true" />
 					<div>
 						<strong>{available}</strong>
+						{installer.state !== "idle" && (
+							<small>{ui["install_" + installer.state]}</small>
+						)}
 						<button className="releaseLink" onClick={open}>
 							{ui.viewRelease} <ExternalLink size={14} />
 						</button>
@@ -123,6 +152,9 @@ export function UpdateSettings({ Toggle }) {
 	const {
 		automatic,
 		setAutomatic,
+		install,
+		setInstall,
+		installer,
 		version,
 		available,
 		checking,
@@ -164,7 +196,26 @@ export function UpdateSettings({ Toggle }) {
 				label={ui.autoCheck}
 				description={ui.autoCheckHint}
 				checked={automatic}
-				onChange={setAutomatic}
+				onChange={(on) => {
+					setAutomatic(on);
+					if (!on) setInstall(false);
+				}}
+			/>
+			<Toggle
+				label={ui.autoInstall}
+				description={
+					!installer.supported
+						? ui.installUnavailable
+						: installer.state !== "idle"
+							? ui["install_" + installer.state]
+							: ui.installHint
+				}
+				checked={installer.supported && automatic && install}
+				disabled={!installer.supported}
+				onChange={(on) => {
+					if (on) setAutomatic(true);
+					setInstall(on);
+				}}
 			/>
 		</section>
 	);

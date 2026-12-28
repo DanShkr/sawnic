@@ -1,0 +1,1138 @@
+import { LyricsPanel, QueuePanel } from "./PlayerPanels";
+import { PlaylistDownload } from "../src/PlaylistDownload";
+import { useDownloads, offlineLibrary } from "../src/useDownloads";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+	Cast,
+	MicVocal,
+	Shuffle,
+	EllipsisVertical,
+	ArrowLeft,
+	House,
+	Search,
+	Library,
+	Download,
+	ChevronLeft,
+	ChevronRight,
+	ChevronDown,
+	Settings,
+	Play,
+	Pause,
+	SkipBack,
+	SkipForward,
+	Heart,
+	Ellipsis,
+	CheckCircle2,
+	Disc3,
+	Radio,
+	RefreshCw,
+	AudioLines,
+	Users,
+	Music2,
+	LogOut,
+	Wifi,
+	Signal,
+	LoaderCircle,
+	ListMusic,
+	X,
+} from "lucide-react";
+import { moreAlbums, shuffled, duration } from "./albums.js";
+import { catalog, makeMix, recentAlbums } from "../src/library.js";
+import { recommend } from "../src/radio.js";
+import { createLocale } from "../src/i18n.js";
+
+let seq = 0;
+const pending = new Map();
+window.receive = (n, error, value) => {
+	const job = pending.get(n);
+	pending.delete(n);
+	if (job) error ? job.reject(error) : job.resolve(value);
+};
+function call(action, args = {}) {
+	return new Promise((resolve, reject) => {
+		pending.set(++seq, { resolve, reject });
+		window.Device.send(seq, action, JSON.stringify(args));
+	});
+}
+const stamp = (ms) =>
+	Math.floor(ms / 60000) +
+	":" +
+	String(Math.floor(ms / 1000) % 60).padStart(2, "0");
+const words = {
+	en: {
+		outputs: {
+			output: "Audio output",
+			phone: "This phone",
+			headphones: "Headphones",
+			bluetooth: "Bluetooth",
+			external: "External device",
+			automatic: "Automatic",
+			failed: "Couldn’t switch audio output",
+		},
+		wifi: "Wi-Fi",
+		cell: "Mobile data",
+		quality: "Streaming quality",
+		original: "Original",
+		hint: "Applies when the next stream starts. Downloads use up to 320 kbps.",
+		offline: "Offline",
+		refresh: "Refresh library",
+		more: "More",
+		album: "Album",
+		moreBy: "More by",
+		artist: "Go to artist",
+	},
+	ru: {
+		wifi: "Wi-Fi",
+		outputs: {
+			output: "Куда выводить звук",
+			phone: "Этот телефон",
+			headphones: "Наушники",
+			bluetooth: "Bluetooth",
+			external: "Внешнее устройство",
+			automatic: "Автоматически",
+			failed: "Не удалось переключить звук",
+		},
+		cell: "Мобильная сеть",
+		quality: "Качество звука",
+		original: "Оригинал",
+		hint: "Применяется со следующего трека. Для загрузок — до 320 кбит/с.",
+		offline: "Без сети",
+		refresh: "Обновить библиотеку",
+		more: "Ещё",
+		album: "Альбом",
+		moreBy: "Ещё от",
+		artist: "Перейти к исполнителю",
+	},
+};
+function Cover({ t }) {
+	const [failed, setFailed] = useState(null);
+	return (
+		<span className="art">
+			<Disc3 />
+			{t?.cover && failed !== t.cover && (
+				<img
+					loading="lazy"
+					src={"/cover?id=" + encodeURIComponent(t.cover)}
+					onError={() => setFailed(t.cover)}
+					alt=""
+				/>
+			)}
+		</span>
+	);
+}
+function Brand() {
+	return <img className="brand" src="disc.svg" alt="Sawnic" />;
+}
+function MixCarousel({ mixes, ui, tracks, play, open, settings, offline }) {
+	const [active, setActive] = useState(0);
+	const rail = useRef(null);
+	const count = mixes.length;
+	// The extra slides let native scroll snapping run past either end.
+	const slides = count > 1 ? [mixes[count - 1], ...mixes, mixes[0]] : mixes;
+	useLayoutEffect(() => {
+		rail.current.scrollLeft = count > 1 ? rail.current.clientWidth : 0;
+		setActive(0);
+	}, [count]);
+	function onScroll({ currentTarget: el }) {
+		const width = el.clientWidth;
+		if (!width || count < 2) return;
+		const x = el.scrollLeft;
+		const index = (Math.round(x / width) - 1 + count) % count;
+		setActive(index);
+		if (x <= 0.5 || x >= el.scrollWidth - width - 0.5) {
+			el.scrollLeft = (index + 1) * width;
+		}
+	}
+	return (
+		<div className="mixCarousel">
+			<div ref={rail} className="mixRail" onScroll={onScroll}>
+				{slides.map((mix, slot) => {
+					const copy = count > 1 && (slot === 0 || slot === slides.length - 1);
+					const title = ui[mix.nameKey];
+					const view = () => open("group", { title, ids: mix.ids });
+					return (
+						<div
+							className="hero"
+							key={slot}
+							inert={copy}
+							aria-hidden={copy || undefined}
+							style={{ "--tone": mix.tone }}
+						>
+							<div>
+								<small>
+									<Brand />
+									{ui.madeForYou}
+								</small>
+								<h1>
+									<button onClick={view}>{title}</button>
+								</h1>
+								<button className="primary" onClick={() => play(mix.ids)}>
+									<Play size={17} fill="currentColor" />
+									{ui.play}
+								</button>
+							</div>
+							<button className="collage" aria-label={title} onClick={view}>
+								{mix.ids
+									.slice(0, 3)
+									.reverse()
+									.map((i) => (
+										<Cover key={i} t={tracks[i]} />
+									))}
+							</button>
+						</div>
+					);
+				})}
+			</div>
+			{settings}
+			{offline && <span className="offlineBadge">{offline}</span>}
+			{mixes.length > 1 && (
+				<div className="mixDots">
+					{mixes.map((m, i) => (
+						<button
+							key={m.kind}
+							aria-label={ui[m.nameKey]}
+							aria-current={i === active}
+							onClick={() =>
+								rail.current.scrollTo({
+									left: (i + 1) * rail.current.clientWidth,
+									behavior: window.matchMedia(
+										"(prefers-reduced-motion: reduce)",
+									).matches
+										? "instant"
+										: "smooth",
+								})
+							}
+						/>
+					))}
+				</div>
+			)}
+		</div>
+	);
+}
+function App() {
+	const [lang, setLang] = useState(
+		localStorage.getItem("language") === "ru" ? "ru" : "en",
+	);
+	const { ui, quantity } = useMemo(() => createLocale(lang), [lang]);
+	const w = words[lang];
+	const [busy, setBusy] = useState(true),
+		[error, setError] = useState(""),
+		[account, setAccount] = useState(null);
+	const [trail, setTrail] = useState([{ key: "home" }]),
+		[q, setQ] = useState(""),
+		[limit, setLimit] = useState(60);
+	const [now, setNow] = useState({}),
+		[expanded, expand] = useState(false),
+		[panel, setPanel] = useState(null),
+		[menu, setMenu] = useState(null);
+	const [likes, setLikes] = useState([]);
+	const [history, setHistory] = useState([]);
+	const [likedAlbums, setLikedAlbums] = useState(new Set());
+	const [message, setMessage] = useState(""),
+		toast = useRef(),
+		scroll = useRef();
+	const db = useMemo(() => account && catalog(account), [account]);
+	const mixes = useMemo(
+		() =>
+			db &&
+			[0, 1, 2, 3]
+				.map((kind) => makeMix(db, kind, db.favs, db.recent))
+				.filter(Boolean),
+		[db],
+	);
+	const tracks = db?.library;
+	const recent = useMemo(
+		() => (db ? recentAlbums(db, history) : []),
+		[db, history],
+	);
+	useEffect(() => {
+		if (!account || !now.playing || !now.ready) return;
+		let active = true;
+		call("history")
+			.then((ids) => {
+				if (active) setHistory(ids);
+			})
+			.catch(() => {});
+		return () => {
+			active = false;
+		};
+	}, [account, now.playing, now.ready, now.id]);
+	const files = useDownloads(account, tracks, likes, ui, notify, {
+		list: async () => account.downloads,
+		change: (id, save) => call("download", { id, save }),
+		offline: account?.offline,
+	});
+	const { saved, jobs, toggle: download } = files;
+	const current = tracks?.[db.toIds([now.id])[0]];
+	const page = trail.at(-1),
+		key = page.key;
+	function language(v) {
+		setLang(v);
+		localStorage.setItem("language", v);
+	}
+	function notify(s) {
+		clearTimeout(toast.current);
+		setMessage(s);
+		toast.current = setTimeout(() => setMessage(""), 2300);
+	}
+	function reset() {
+		document.activeElement?.blur();
+		setQ("");
+		setLimit(60);
+		if (scroll.current) scroll.current.scrollTop = 0;
+		setMenu(null);
+		setPanel(null);
+		expand(false);
+	}
+	function go(key, details = {}, root = false) {
+		reset();
+		setTrail((old) => [...(root ? [] : old), { key, ...details }]);
+	}
+	function back() {
+		if (menu) setMenu(null);
+		else if (expanded && panel) setPanel(null);
+		else if (expanded) expand(false);
+		else if (trail.length > 1) {
+			reset();
+			setTrail((t) => t.slice(0, -1));
+		} else if (key !== "home") go("home", {}, true);
+		else return false;
+		return true;
+	}
+	window.goBack = back;
+	window.updatePlayer = (state) =>
+		setNow((old) =>
+			old.id === state.id &&
+			old.queueIndex === state.queueIndex &&
+			old.queueVersion === state.queueVersion &&
+			old.position === state.position &&
+			old.playing === state.playing &&
+			old.ready === state.ready &&
+			old.output === state.output &&
+			old.deviceName === state.deviceName &&
+			old.error === state.error
+				? old
+				: state,
+		);
+	async function login(form) {
+		setBusy(true);
+		setError("");
+		try {
+			const data = await call(form ? "login" : "restore", form);
+			if (data) {
+				const initial = offlineLibrary(data, data);
+				if (initial.offline)
+					initial.playlists = initial.playlists.filter(
+						(l) => !l.key.startsWith("sawnic-album:"),
+					);
+				setHistory(data.localHistory || []);
+				setLikedAlbums(new Set(data.starredAlbums));
+				setLikes(catalog(initial).favs);
+				setAccount(initial);
+				go("home", {}, true);
+			}
+		} catch (e) {
+			if (account) notify(ui.offlineError);
+			else setError(e + "Error");
+		} finally {
+			setBusy(false);
+		}
+	}
+	async function logout() {
+		await call("logout");
+
+		setAccount(null);
+
+		setNow({});
+		setError("");
+		go("home", {}, true);
+	}
+	useEffect(() => {
+		login();
+	}, []);
+	useEffect(() => {
+		if (now.error) notify(ui.playFailed);
+	}, [now.error]);
+	const langSelect = (
+		<select
+			aria-label={ui.language}
+			value={lang}
+			onChange={(e) => language(e.target.value)}
+		>
+			<option value="en">English</option>
+			<option value="ru">Русский</option>
+		</select>
+	);
+	if (!account)
+		return (
+			<main className="login">
+				<div className="row">
+					<Brand />
+					{langSelect}
+				</div>
+				{busy ? (
+					<div className="center">
+						<LoaderCircle className="spin" />
+						{ui.loadingMusic}
+					</div>
+				) : (
+					<form
+						onSubmit={(e) => {
+							e.preventDefault();
+							const form = Object.fromEntries(new FormData(e.target));
+							login({ ...form, remember: !!form.remember });
+						}}
+					>
+						<h1>{ui.signInTitle}</h1>
+						<label>
+							{ui.server}
+							<input
+								required
+								name="server"
+								type="url"
+								inputMode="url"
+								autoCapitalize="none"
+								placeholder="https://music.example.com"
+							/>
+						</label>
+						<label>
+							{ui.username}
+							<input
+								required
+								name="user"
+								autoCapitalize="none"
+								autoComplete="username"
+							/>
+						</label>
+						<label>
+							{ui.password}
+							<input
+								required
+								name="password"
+								autoComplete="current-password"
+								type="password"
+							/>
+						</label>
+						<label className="row">
+							{ui.remember}
+							<input name="remember" type="checkbox" defaultChecked />
+						</label>
+						{error && <p role="alert">{ui[error] || ui.offlineError}</p>}
+						<button className="primary">
+							{ui.signIn}
+							<ChevronRight />
+						</button>
+						{error && (
+							<button type="button" onClick={() => login()}>
+								{ui.retry}
+							</button>
+						)}
+					</form>
+				)}
+			</main>
+		);
+	function send(action, params) {
+		return call(action, params).catch(() => notify(ui.playFailed));
+	}
+	function toggle() {
+		send(now.playing ? "pause" : "play");
+	}
+	function play(ids, index = 0) {
+		if (ids.length)
+			send("queue", { ids: ids.map((i) => tracks[i].remote), index });
+	}
+	async function favorite(t) {
+		const save = !likes.includes(t.id);
+		try {
+			await call("star", { id: t.remote, save });
+			setLikes((prev) =>
+				save ? [t.id, ...prev] : prev.filter((i) => i !== t.id),
+			);
+		} catch {
+			notify(ui.favoriteFailed);
+		}
+	}
+	function quality(k, v) {
+		call("quality", { wifi: k === "wifi", rate: v })
+			.then(() => setAccount((old) => ({ ...old, [k]: v })))
+			.catch(() => notify(ui.storageError));
+	}
+	const playIcon = now.playing ? Pause : Play;
+	function icon(Icon, label, action, cls = "") {
+		return (
+			<button aria-label={label} className={"icon " + cls} onClick={action}>
+				<Icon />
+			</button>
+		);
+	}
+	function castButton() {
+		const label = now.deviceName || w.outputs[now.output];
+		const connected =
+			now.output && now.output !== "phone" && now.output !== "output";
+		return icon(
+			Cast,
+			label && label !== w.outputs.output
+				? w.outputs.output + " · " + label
+				: w.outputs.output,
+			() => call("output", w.outputs).catch(() => notify(w.outputs.failed)),
+			connected ? "casting" : "",
+		);
+	}
+	function playerActions() {
+		return (
+			<div className="row playerActions">
+				{castButton()}
+				{[
+					[MicVocal, "lyrics"],
+					[ListMusic, "queue"],
+				].map(([Icon, id]) => (
+					<button
+						className="icon"
+						key={id}
+						aria-label={ui[id]}
+						aria-pressed={panel === id}
+						onClick={() => setPanel(panel === id ? null : id)}
+					>
+						<Icon />
+					</button>
+				))}
+			</div>
+		);
+	}
+	function transport() {
+		return (
+			<>
+				{icon(
+					SkipBack,
+					now.playing ? ui.restartTrack : ui.previousTrack,
+					() => send("prev"),
+					"filled",
+				)}
+				{icon(playIcon, now.playing ? ui.pause : ui.play, toggle, "toggle")}
+				{icon(SkipForward, ui.nextTrack, () => send("next"), "filled")}
+			</>
+		);
+	}
+	function text(t) {
+		return (
+			<span className="meta">
+				<strong>{t.name}</strong>
+				<small>{t.artist}</small>
+			</span>
+		);
+	}
+	function like(t) {
+		return icon(
+			Heart,
+			likes.includes(t.id) ? ui.removeFavorite : ui.favorite,
+			() => favorite(t),
+			likes.includes(t.id) ? "liked" : "",
+		);
+	}
+	function progress() {
+		return (
+			<input
+				type="range"
+				min="0"
+				max={now.duration || 1}
+				value={now.position || 0}
+				aria-label={ui.seek}
+				style={{
+					"--pos": (100 * (now.position || 0)) / (now.duration || 1) + "%",
+				}}
+				onChange={(e) => {
+					const ms = +e.target.value;
+					setNow({ ...now, position: ms });
+					send("seek", { ms });
+				}}
+			/>
+		);
+	}
+	function openArtist(t) {
+		go("group", { title: t.artist, ids: db.group(t.id, true) });
+	}
+	function openAlbum(t) {
+		go("album", { record: t.id, ids: db.group(t.id) });
+	}
+	async function starAlbum(t) {
+		const save = !likedAlbums.has(t.albumKey);
+		try {
+			await call("starAlbum", { id: t.albumId, save });
+			setLikedAlbums((old) => {
+				const next = new Set(old);
+				if (save) next.add(t.albumKey);
+				else next.delete(t.albumKey);
+				return next;
+			});
+		} catch {
+			notify(ui.favoriteFailed);
+		}
+	}
+	function rows(ids, count = limit, record = false) {
+		return ids.slice(0, count).map((id, i) => {
+			const t = tracks[id],
+				active = t.remote === now.id;
+			return (
+				<div
+					key={i + "-" + id}
+					className={"row track" + (active ? " active" : "")}
+				>
+					<button
+						className="main"
+						onClick={() => (active ? toggle() : play(ids, i))}
+					>
+						{!record && <Cover t={t} />}
+						{text(t)}
+					</button>
+					{jobs.has(t.remote) ? (
+						<LoaderCircle className="spin" />
+					) : (
+						saved.has(t.remote) && <CheckCircle2 className="saved" />
+					)}
+					{record && like(t)}
+					{icon(record ? EllipsisVertical : Ellipsis, w.more, () => setMenu(t))}
+				</div>
+			);
+		});
+	}
+	function heading(section) {
+		return (
+			<div className="row heading">
+				<h2>{ui[section]}</h2>
+				{icon(ChevronRight, ui.showAll, () => go(section))}
+			</div>
+		);
+	}
+	function tiles(ids, people = false) {
+		return ids.map((id) => {
+			const t = tracks[id];
+			return (
+				<button
+					className={"tile" + (people ? " person" : "")}
+					key={id}
+					onClick={() => (people ? openArtist(t) : openAlbum(t))}
+				>
+					<Cover t={t} />
+					<strong>{people ? t.artist : t.album}</strong>
+					{!people && <small>{t.artist}</small>}
+				</button>
+			);
+		});
+	}
+	function home() {
+		return (
+			<>
+				<MixCarousel
+					mixes={mixes}
+					ui={ui}
+					tracks={tracks}
+					play={play}
+					open={go}
+					settings={
+						<div className="heroTools">
+							{castButton()}
+							{icon(Settings, ui.settings, () => go("settings"))}
+						</div>
+					}
+					offline={account.offline && w.offline}
+				/>
+				{heading("fav")}
+				{likes.length ? (
+					<div className="favorites">
+						{likes.slice(0, 6).map((id, i) => (
+							<button key={id} onClick={() => play(likes, i)}>
+								<Cover t={tracks[id]} />
+								<strong>{tracks[id].name}</strong>
+							</button>
+						))}
+					</div>
+				) : (
+					<p>{ui.emptyFavorites}</p>
+				)}
+				{heading("recent")}
+				{recent.length ? (
+					<div className="shelf">{tiles(recent.slice(0, 14))}</div>
+				) : (
+					<p>{ui.historyEmpty}</p>
+				)}
+				{heading("new")}
+				<div className="shelf">{tiles(db.newest.slice(0, 14))}</div>
+				{heading("top")}
+				{db.top.length ? rows(db.top, 5) : <p>{ui.topEmpty}</p>}
+				{heading("artists")}
+				<div className="shelf">{tiles(db.artists.slice(0, 14), true)}</div>
+			</>
+		);
+	}
+	function link(Icon, title, action) {
+		return (
+			<button className="link" key={title} onClick={action}>
+				<Icon />
+				<strong>{title}</strong>
+				<ChevronRight />
+			</button>
+		);
+	}
+	async function openPlaylist(l) {
+		try {
+			const items = l.items ?? (await call("playlist", { id: l.key }));
+			go("group", { title: l.title, ids: db.toIds(items), listKey: l.key });
+		} catch {
+			notify(ui.playlistFailed);
+		}
+	}
+	function albumView() {
+		const t = tracks[page.record];
+		const artist = t.albumArtist || t.artist;
+		const more = moreAlbums(db, t);
+		const title = w.moreBy + " " + artist;
+		const albumLiked = likedAlbums.has(t.albumKey);
+		const batch = files.playlist({
+			key: "sawnic-album:" + t.albumKey,
+			title: t.album,
+			ids: page.ids,
+		});
+		const active = current?.albumKey === t.albumKey;
+		const playing = active && now.playing;
+		const actions = { ...t, name: t.album, artist, record: true };
+		return (
+			<article key={t.albumKey}>
+				<div className="albumArtwork">
+					<div aria-hidden className="albumBackdrop">
+						<Cover t={t} />
+					</div>
+					{icon(ArrowLeft, ui.back, back, "roundBack")}
+					<Cover t={t} />
+				</div>
+				<h1>{t.album}</h1>
+				<button className="albumBy" onClick={() => openArtist(t)}>
+					<Cover
+						t={
+							tracks[
+								db.artists.find((id) => tracks[id].artistKey === t.artistKey)
+							] || t
+						}
+					/>
+					<strong>{artist}</strong>
+				</button>
+				<small>{[w.album, t.year].filter(Boolean).join(" • ")}</small>
+				<div className="albumActions">
+					{t.albumId &&
+						icon(
+							Heart,
+							albumLiked ? ui.removeFavorite : ui.favorite,
+							() => starAlbum(t),
+							albumLiked ? "liked" : "",
+						)}
+					<button
+						aria-label={batch.label}
+						className={"icon" + (batch.done ? " albumSaved" : "")}
+						disabled={batch.disabled}
+						onClick={() =>
+							batch.done ? setMenu({ ...actions, remove: true }) : batch.start()
+						}
+					>
+						{batch.working ? (
+							<span className="transfer">{batch.label}</span>
+						) : batch.done ? (
+							<CheckCircle2 />
+						) : (
+							<Download />
+						)}
+					</button>
+					{icon(EllipsisVertical, w.more, () => setMenu(actions))}
+					{icon(
+						Shuffle,
+						ui.shuffleMix,
+						() => play(shuffled(page.ids)),
+						"albumShuffle",
+					)}
+					{icon(
+						playing ? Pause : Play,
+						playing ? ui.pause : ui.play,
+						() => (active ? toggle() : play(page.ids)),
+						"albumPlay",
+					)}
+				</div>
+				{rows(page.ids, limit, true)}
+				{page.ids.length > limit && (
+					<button className="more" onClick={() => setLimit((n) => n + 80)}>
+						{ui.showMore}
+					</button>
+				)}
+				<div className="albumTotal">
+					{[
+						quantity("trackCount", page.ids.length),
+						duration(page.ids, tracks, lang),
+					]
+						.filter(Boolean)
+						.join(" • ")}
+				</div>
+				{more.length > 0 && (
+					<>
+						<div className="row heading">
+							<h2>{title}</h2>
+							<button onClick={() => go("artistAlbums", { title, ids: more })}>
+								{ui.showAll}
+							</button>
+						</div>
+						<div className="shelf">{tiles(more.slice(0, 14))}</div>
+					</>
+				)}
+			</article>
+		);
+	}
+	function content() {
+		if (key === "home") return home();
+		if (key === "album") return albumView();
+		if (key === "settings")
+			return (
+				<>
+					<h2>{account.user}</h2>
+					<p>{account.server}</p>
+					<div className="row setting">
+						{ui.language}
+						{langSelect}
+					</div>
+					<label className="row setting autoSave">
+						<div>
+							{ui.autoDownload}
+							<small>
+								{jobs.size
+									? ui.downloading + " " + jobs.size
+									: ui.autoDownloadHint}
+							</small>
+						</div>
+						<input
+							type="checkbox"
+							role="switch"
+							aria-label={ui.autoDownload}
+							checked={files.auto}
+							disabled={!files.ready}
+							onChange={(e) => files.enable(e.target.checked)}
+						/>
+					</label>
+					<h2>{w.quality}</h2>
+					{["wifi", "cell"].map((k) => (
+						<label key={k} className="row setting">
+							<span>
+								{k === "wifi" ? <Wifi /> : <Signal />}
+								{w[k]}
+							</span>
+							<select
+								value={account[k]}
+								onChange={(e) => quality(k, +e.target.value)}
+							>
+								{[0, 96, 128, 192, 256, 320].map((v) => (
+									<option key={v} value={v}>
+										{v ? v + " kbps" : w.original}
+									</option>
+								))}
+							</select>
+						</label>
+					))}
+					<p>{w.hint}</p>
+					{link(RefreshCw, w.refresh, () => login())}
+					{link(LogOut, ui.signOut, logout)}
+				</>
+			);
+		if (key === "library")
+			return (
+				<>
+					{[
+						[Heart, "fav"],
+						[Disc3, "albums"],
+						[Users, "artists"],
+						[Music2, "songs"],
+						[AudioLines, "recent"],
+					].map(([I, k]) => link(I, ui[k], () => go(k)))}
+					{!!account.playlists.length && <h2>{ui.playlists}</h2>}
+					{account.playlists.map((l) =>
+						link(ListMusic, l.title, () => openPlaylist(l)),
+					)}
+				</>
+			);
+		const source =
+			page.ids ||
+			{
+				fav: likes,
+				top: db.top,
+				albums: db.albums,
+				new: db.newest,
+				artists: db.artists,
+				recent,
+			}[key] ||
+			db.ids;
+		const query = q.trim().toLowerCase();
+		const ids = query
+			? source.filter((i) =>
+					[tracks[i].name, tracks[i].artist, tracks[i].album]
+						.join(" ")
+						.toLowerCase()
+						.includes(query),
+				)
+			: source;
+		const grid = [
+			"new",
+			"albums",
+			"artists",
+			"recent",
+			"artistAlbums",
+		].includes(key);
+		const batch = page.listKey
+			? files.playlist({ ids: source, title: page.title, key: page.listKey })
+			: null;
+		return (
+			<>
+				<label className="search">
+					<Search />
+					<input
+						type="search"
+						placeholder={ui.search}
+						value={q}
+						onChange={(e) => {
+							setQ(e.target.value);
+							setLimit(60);
+						}}
+					/>
+				</label>
+				{!ids.length ? (
+					<p>
+						{key === "fav" && !source.length ? ui.emptyFavorites : ui.noResults}
+					</p>
+				) : grid ? (
+					<div className="grid">
+						{tiles(ids.slice(0, limit), key === "artists")}
+					</div>
+				) : (
+					<>
+						<div className="row intro">
+							<button className="primary" onClick={() => play(ids)}>
+								<Play size={16} fill="currentColor" />
+								{ui.play}
+							</button>
+							{batch ? (
+								<PlaylistDownload
+									key={page.listKey}
+									className="batch"
+									batch={batch}
+									ui={ui}
+								/>
+							) : (
+								<small>{quantity("trackCount", ids.length)}</small>
+							)}
+						</div>
+						{rows(ids)}
+					</>
+				)}
+				{ids.length > limit && (
+					<button className="more" onClick={() => setLimit((n) => n + 80)}>
+						{ui.showMore}
+					</button>
+				)}
+			</>
+		);
+	}
+	const tabs = [
+		[House, "home"],
+		[Search, "search"],
+		[Library, "library"],
+	];
+	return (
+		<div className="screen">
+			{key !== "home" && key !== "album" && (
+				<header className="row">
+					<div className="title">
+						{trail.length > 1 && icon(ChevronLeft, ui.back, back)}
+						<h1>{page.title || ui[key]}</h1>
+					</div>
+					{account.offline && <small>{w.offline}</small>}
+					{key !== "settings" &&
+						icon(Settings, ui.settings, () => go("settings"))}
+				</header>
+			)}
+			<main
+				className={
+					key === "album" ? "albumView" : key === "home" ? "homeView" : ""
+				}
+				ref={scroll}
+			>
+				{content()}
+			</main>
+			{current && (
+				<div className="mini row">
+					<button className="main" onClick={() => expand(true)}>
+						<Cover t={current} />
+						{text(current)}
+					</button>
+					{transport()}
+					<div
+						style={{ width: (100 * now.position) / (now.duration || 1) + "%" }}
+					/>
+				</div>
+			)}
+			<nav>
+				{tabs.map(([I, k]) => (
+					<button
+						key={k}
+						className={trail[0].key === k ? "active" : ""}
+						onClick={() => go(k, {}, true)}
+					>
+						<I />
+						{k === "search" ? (lang === "ru" ? "Поиск" : "Search") : ui[k]}
+					</button>
+				))}
+			</nav>
+			{expanded && current && (
+				<div className="full">
+					<div className="row">
+						{icon(ChevronDown, ui.close, () => {
+							setPanel(null);
+							expand(false);
+						})}
+						<b>{panel ? ui[panel] : ui.now}</b>
+						{icon(Ellipsis, w.more, () => setMenu(current))}
+					</div>
+					{panel ? (
+						<div className="playerPanel">
+							{panel === "lyrics" ? (
+								<LyricsPanel
+									key={now.id}
+									now={now}
+									ui={ui}
+									call={call}
+									offline={account.offline}
+									seek={(ms) => send("seek", { ms })}
+								/>
+							) : (
+								<QueuePanel
+									key={now.queueVersion}
+									now={now}
+									ui={ui}
+									call={call}
+									db={db}
+									toggle={toggle}
+									playAt={(index) =>
+										send("playAt", { version: now.queueVersion, index })
+									}
+									renderTrack={(t) => (
+										<>
+											<Cover t={t} />
+											{text(t)}
+										</>
+									)}
+								/>
+							)}
+						</div>
+					) : (
+						<Cover t={current} />
+					)}
+					<div className="row info">
+						<div className="meta">
+							<strong>{current.name}</strong>
+							<button
+								className="artistLink"
+								aria-label={w.artist + " · " + current.artist}
+								onClick={() => openArtist(current)}
+							>
+								<small>{current.artist}</small>
+							</button>
+						</div>
+						{like(current)}
+					</div>
+					<div>
+						{progress()}
+						<div className="row">
+							<small>{stamp(now.position)}</small>
+							<small>{stamp(now.duration)}</small>
+						</div>
+					</div>
+					<div className="controls">{transport()}</div>
+					{playerActions()}
+				</div>
+			)}
+			{menu && (
+				<div className="shade" onClick={back}>
+					<section onClick={(e) => e.stopPropagation()}>
+						<div className="main">
+							<Cover t={menu} />
+							{text(menu)}
+							{icon(X, ui.close, back)}
+						</div>
+						{menu.remove ? (
+							<>
+								{link(Download, ui.confirmOffline, () => {
+									files
+										.playlist({
+											key: "sawnic-album:" + menu.albumKey,
+											title: menu.album,
+											ids: page.ids,
+										})
+										.remove();
+									setMenu(null);
+								})}
+								{link(X, ui.cancel, back)}
+							</>
+						) : menu.record ? (
+							<>
+								{link(Users, w.artist, () => openArtist(menu))}
+								{link(Shuffle, ui.shuffleMix, () => {
+									play(shuffled(page.ids));
+									setMenu(null);
+								})}
+								{link(Radio, ui.startRadio, () => {
+									const ids = [
+										menu.id,
+										...recommend(db, menu.id, { fav: likes }),
+									];
+									play(ids);
+									go("group", { title: ui.radio, ids });
+								})}
+							</>
+						) : (
+							<>
+								{key !== "album" &&
+									link(Disc3, ui.goToAlbum, () => openAlbum(menu))}
+								{link(
+									Heart,
+									likes.includes(menu.id) ? ui.removeFavorite : ui.favorite,
+									() => {
+										favorite(menu);
+										setMenu(null);
+									},
+								)}
+								{link(Radio, ui.startRadio, () => {
+									const ids = [
+										menu.id,
+										...recommend(db, menu.id, { fav: likes }),
+									];
+									play(ids);
+									go("group", { title: ui.radio, ids });
+								})}
+								{link(
+									Download,
+									jobs.has(menu.remote)
+										? ui.downloading
+										: saved.has(menu.remote)
+											? ui.removeDownload
+											: ui.download,
+									() => {
+										download(menu);
+										setMenu(null);
+									},
+								)}
+							</>
+						)}
+					</section>
+				</div>
+			)}
+			{(message || busy) && (
+				<div className="toast" role="status">
+					{busy ? ui.loadingMusic : message}
+				</div>
+			)}
+		</div>
+	);
+}
+createRoot(document.getElementById("root")).render(<App />);

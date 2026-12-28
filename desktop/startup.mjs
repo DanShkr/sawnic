@@ -36,7 +36,9 @@ export function startupManager(
 			.replace(/["`$\\]/g, (m) => "\\" + m)
 			.replaceAll("\\", "\\\\") +
 		'"';
-	const exec = [execPath, "--class=sawnic", ...args].map(quote).join(" ");
+	// AppImage mounts the executable in a different temporary directory on every launch.
+	const launcher = app.isPackaged && env.APPIMAGE ? env.APPIMAGE : execPath;
+	const exec = [launcher, "--class=sawnic", ...args].map(quote).join(" ");
 	return {
 		enabled() {
 			try {
@@ -73,4 +75,10 @@ export function startupManager(
 			renameSync(file + ".tmp", file);
 		},
 	};
+}
+
+// A normal launch and a second invocation should always bring up the window.
+export function startupMode(autostart, preferences, trayAvailable) {
+	if (!autostart || !preferences.startMinimized) return "show";
+	return trayAvailable && preferences.closeToTray ? "tray" : "minimize";
 }

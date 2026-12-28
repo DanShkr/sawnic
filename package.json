@@ -1,22 +1,95 @@
 {
 	"name": "sawnic",
-	"version": "0.4.0",
+	"version": "0.4.6",
 	"private": true,
 	"type": "module",
 	"scripts": {
 		"build": "node build.mjs",
 		"test": "node --test src/*.test.js desktop/*.test.mjs",
-		"start": "npm run build && electron ."
+		"start": "npm run build && electron .",
+		"package:linux": "npm run build && electron-builder --linux AppImage deb --x64 --publish never",
+		"package:win": "npm run build && electron-builder --win nsis --x64 --publish never"
 	},
-	"dependencies": {
+	"devDependencies": {
+		"electron": "42.11.18",
+		"electron-builder": "26.18.0",
+		"esbuild": "0.28.1",
 		"lucide-react": "0.563.0",
 		"react": "18.3.1",
 		"react-dom": "18.3.1"
 	},
-	"devDependencies": {
-		"electron": "42.6.1",
-		"esbuild": "0.28.1"
-	},
 	"productName": "Sawnic",
-	"main": "desktop/main.mjs"
+	"main": "desktop/main.mjs",
+	"description": "A desktop music player for Navidrome",
+	"author": "shkregal <53587724+shkregal@users.noreply.github.com>",
+	"homepage": "https://github.com/shkregal/sawnic",
+	"build": {
+		"appId": "space.sawn.sawnic",
+		"directories": {
+			"output": "release"
+		},
+		"files": [
+			"dist/**/*",
+			"desktop/**/*",
+			"!desktop/**/*.test.mjs",
+			"assets/icon.png",
+			"assets/icon.ico",
+			"assets/*txt"
+		],
+		"asar": true,
+		"npmRebuild": false,
+		"linux": {
+			"extraResources": [
+				{
+					"from": "cinnamon",
+					"to": "cinnamon",
+					"filter": ["**/extension.js", "**/metadata.json"]
+				}
+			],
+			"executableName": "sawnic",
+			"category": "AudioVideo",
+			"icon": "assets/icon.png",
+			"artifactName": "Sawnic-${version}-linux-${arch}.${ext}",
+			"desktop": {
+				"entry": {
+					"StartupWMClass": "sawnic",
+					"Categories": "AudioVideo;Audio;Player;"
+				}
+			},
+			"syncDesktopName": true
+		},
+		"deb": {
+			"artifactName": "Sawnic-${version}-amd64.deb",
+			"packageCategory": "sound"
+		},
+		"win": {
+			"icon": "assets/icon.ico",
+			"artifactName": "Sawnic-${version}-Setup-${arch}.${ext}"
+		},
+		"nsis": {
+			"oneClick": true,
+			"perMachine": false,
+			"createDesktopShortcut": true,
+			"createStartMenuShortcut": true,
+			"deleteAppDataOnUninstall": false
+		},
+		"publish": [
+			{
+				"provider": "github",
+				"owner": "shkregal",
+				"repo": "sawnic",
+				"releaseType": "release"
+			}
+		]
+	},
+	"desktopName": "sawnic.desktop",
+	"overrides": {
+		"semver@7": "7.8.6",
+		"tar@7": "8.2.3",
+		"minimatch@9": "11.0.29",
+		"minimatch@10": "11.0.29"
+	},
+	"dependencies": {
+		"electron-updater": "6.8.11"
+	}
 }

@@ -1,7 +1,8 @@
+import { desktopControls } from "./controls.mjs";
 import { app, Tray, Menu, nativeImage, shell } from "electron";
 import { readFileSync, writeFileSync, renameSync } from "node:fs";
 import path from "node:path";
-import { startupManager } from "./startup.mjs";
+import { startupManager, startupMode } from "./startup.mjs";
 import { DiscordPresence, SAWNIC_ID, validAppId } from "./discord.mjs";
 
 const portal = "https://discord.com/developers/applications";
@@ -11,18 +12,25 @@ function readPreferences(file) {
 		const saved = JSON.parse(readFileSync(file, "utf8"));
 		return {
 			closeToTray: saved.closeToTray !== false,
+			startMinimized:
+				typeof saved.startMinimized === "boolean"
+					? saved.startMinimized
+					: undefined,
 			discord: saved.discord === true && validAppId(saved.appId),
 			appId: validAppId(saved.appId) ? saved.appId : SAWNIC_ID,
 		};
 	} catch {
-		return defaults;
+		return { ...defaults };
 	}
 }
 
 export function desktopIntegration(win, handle, icon) {
 	const file = path.join(app.getPath("userData"), "desktop.json");
 	const startup = startupManager(app);
+	const controls = desktopControls(win, handle, nativeImage, trayMenu);
 	let prefs = readPreferences(file);
+	// Older versions tied background startup to closing to tray.
+	prefs.startMinimized ??= startup.enabled() && prefs.closeToTray;
 	let quitting = false,
 		tray,
 		language = "en";
@@ -35,10 +43,11 @@ export function desktopIntegration(win, handle, icon) {
 		win.focus();
 	};
 	function trayMenu() {
-		if (!tray) return;
+		if (!tray || tray.isDestroyed()) return;
 		const ru = language === "ru";
 		tray.setContextMenu(
 			Menu.buildFromTemplate([
+				...controls.trayItems(),
 				{ label: ru ? "Открыть Sawnic" : "Open Sawnic", click: show },
 				{ type: "separator" },
 				{ label: ru ? "Выйти" : "Quit", click: () => app.quit() },
@@ -51,7 +60,11 @@ export function desktopIntegration(win, handle, icon) {
 			nativeImage.createFromPath(icon).resize({ width: size, height: size }),
 		);
 		tray.setToolTip("Sawnic");
-		tray.on("click", show);
+		tray.on("click", () => {
+			if (quitting || win.isDestroyed()) return;
+			if (win.isVisible() && !win.isMinimized()) win.hide();
+			else show();
+		});
 		trayMenu();
 	} catch {
 		tray?.destroy();
@@ -85,6 +98,7 @@ export function desktopIntegration(win, handle, icon) {
 	app.on("before-quit", () => {
 		quitting = true;
 		presence.disconnect();
+		controls.close();
 	});
 	app.on("will-quit", () => tray?.destroy());
 	process.once("SIGTERM", () => app.quit());
@@ -97,6 +111,7 @@ export function desktopIntegration(win, handle, icon) {
 	handle("desktop-info", info);
 	handle("desktop-language", (lang) => {
 		language = lang === "ru" ? "ru" : "en";
+		controls.language(language);
 		trayMenu();
 	});
 	handle("discord-portal", () => shell.openExternal(portal));
@@ -104,9 +119,10 @@ export function desktopIntegration(win, handle, icon) {
 		if (typeof patch.autostart === "boolean") {
 			startup.set(patch.autostart);
 			if (startup.enabled() !== patch.autostart) throw new Error("storage");
-			return info();
 		}
 		const next = { ...prefs };
+		if (typeof patch.startMinimized === "boolean")
+			next.startMinimized = patch.startMinimized;
 		if (typeof patch.closeToTray === "boolean")
 			next.closeToTray = patch.closeToTray;
 		if (typeof patch.discord === "boolean") next.discord = patch.discord;
@@ -139,9 +155,20 @@ export function desktopIntegration(win, handle, icon) {
 	presence.configure(prefs.discord ? prefs.appId : null);
 	return {
 		ready: () => {
-			if (!process.argv.includes("--autostart") || !tray || !prefs.closeToTray)
-				show();
+			const mode = startupMode(
+				process.argv.includes("--autostart"),
+				prefs,
+				Boolean(tray && !tray.isDestroyed()),
+			);
+			if (mode === "show") show();
+			else if (mode === "minimize") {
+				win.showInactive();
+				win.minimize();
+			}
 		},
-		clear: () => presence.update(null),
+		clear: () => {
+			controls.clear();
+			presence.update(null);
+		},
 	};
 }

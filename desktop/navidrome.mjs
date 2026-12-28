@@ -1,3 +1,4 @@
+import { playlistInfo } from "./actions.mjs";
 import { normalizeLyrics } from "./lyrics.mjs";
 import { createHash, randomBytes } from "node:crypto";
 
@@ -34,24 +35,28 @@ export class Navidrome {
 		const t = createHash("md5")
 			.update(password + s)
 			.digest("hex");
-		return new URLSearchParams({
+		const params = new URLSearchParams({
 			u: user,
 			v: "1.16.1",
 			c: "Sawnic",
 			s,
 			t,
-			...args,
 		});
+		for (const [key, value] of Object.entries(args)) {
+			for (const v of Array.isArray(value) ? value : [value])
+				params.append(key, v);
+		}
+		return params;
 	}
 	endpoint(name) {
 		return this.account.server + "/rest/" + name + ".view";
 	}
-	async call(name, args = {}) {
+	async call(name, args = {}, timeout = 30000) {
 		const r = await this.request(this.endpoint(name), {
 			method: "POST",
 			body: this.params({ f: "json", ...args }),
 			redirect: "error",
-			signal: AbortSignal.timeout(30000),
+			signal: AbortSignal.timeout(timeout),
 		});
 		if (!r.ok) throw new Error("offline");
 		const data = (await r.json())["subsonic-response"];
@@ -60,6 +65,14 @@ export class Navidrome {
 				[40, 41, 44].includes(data?.error?.code) ? "login" : "api",
 			);
 		return data;
+	}
+	async serverStatus() {
+		try {
+			await this.call("ping", {}, 5000);
+			return "online";
+		} catch (error) {
+			return error.message === "login" ? "unauthorized" : "offline";
+		}
 	}
 	async songs(progress) {
 		const songs = new Map();
@@ -142,6 +155,11 @@ export class Navidrome {
 		if (!tracks.length) throw new Error("empty");
 		this.lastRevision = revision;
 		this.lastLoad = Date.now();
+		// A temporary failure is not an authoritative empty playlist response.
+		if (lists)
+			this.playlists = (lists.playlists?.playlist || []).map((l) =>
+				playlistInfo(l, this.account.user),
+			);
 		return {
 			starredAlbums: starred?.starred2?.album?.map((a) => a.id) || [],
 			tracks: tracks.map((t) => ({
@@ -151,6 +169,8 @@ export class Navidrome {
 				artist: t.artist,
 				albumKey: t.albumId,
 				artistKey: t.artistId,
+				artistId: t.artistId,
+				replayGain: t.replayGain,
 				cover: t.coverArt || t.albumId,
 				seconds: t.duration,
 				year: t.year,
@@ -165,13 +185,14 @@ export class Navidrome {
 				disc: t.discNumber,
 				format: t.suffix,
 			})),
-			favIds: starred?.starred2?.song?.map((t) => t.id),
-			playlists: (lists?.playlists?.playlist || []).map((l) => ({
-				key: l.id,
-				title: l.name,
-				count: l.songCount,
-				cover: l.coverArt,
-			})),
+			favIds: starred?.starred2?.song
+				?.slice()
+				.sort(
+					(a, b) => (Date.parse(b.starred) || 0) - (Date.parse(a.starred) || 0),
+				)
+				.map((t) => t.id),
+			playlists: this.playlists ?? [],
+			playlistsUnavailable: lists === null,
 			recentAlbums: (recent?.albumList2?.album || []).map((a) => a.id),
 		};
 	}
@@ -213,6 +234,7 @@ export class Navidrome {
 			return new Response(null, { status: r.status === 416 ? 416 : 404 });
 		}
 		const out = new Headers({
+			...(stream ? { "Access-Control-Allow-Origin": "file://" } : {}),
 			"Cache-Control": stream ? "no-store" : "private, max-age=900",
 		});
 		for (const name of [

@@ -1,8 +1,20 @@
 const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("sawnic", {
+	autoInstall: (value) => ipcRenderer.invoke("auto-install", value),
+	installState: (callback) => {
+		const listener = (_, state) => callback(state);
+		ipcRenderer.on("install-state", listener);
+		return () => ipcRenderer.removeListener("install-state", listener);
+	},
 	appVersion: () => ipcRenderer.invoke("app-version"),
 	checkUpdates: () => ipcRenderer.invoke("check-updates"),
 	openRelease: () => ipcRenderer.invoke("open-release"),
+	transportState: (value) => ipcRenderer.invoke("transport-state", value),
+	transportAction: (callback) => {
+		const listener = (_, action) => callback(action);
+		ipcRenderer.on("transport-action", listener);
+		return () => ipcRenderer.removeListener("transport-action", listener);
+	},
 	desktopInfo: () => ipcRenderer.invoke("desktop-info"),
 	desktopUpdate: (patch) => ipcRenderer.invoke("desktop-update", patch),
 	desktopLanguage: (language) =>
@@ -18,11 +30,19 @@ contextBridge.exposeInMainWorld("sawnic", {
 	connect: (account) => ipcRenderer.invoke("connect", account),
 	disconnect: () => ipcRenderer.invoke("disconnect"),
 	load: () => ipcRenderer.invoke("load"),
+	downloads: () => ipcRenderer.invoke("downloads"),
+	download: (id, save) => ipcRenderer.invoke("download", id, save),
 	sync: () => ipcRenderer.invoke("sync"),
+	serverStatus: () => ipcRenderer.invoke("server-status"),
 	lyrics: (id, artist, title) =>
 		ipcRenderer.invoke("lyrics", id, artist, title),
 	remember: (enabled) => ipcRenderer.invoke("remember", enabled),
+	playlistChange: (change) => ipcRenderer.invoke("playlist-change", change),
+	copyTrackLink: (id) => ipcRenderer.invoke("copy-track-link", id),
+	reportPlay: (id, submission) =>
+		ipcRenderer.invoke("report-play", id, submission),
 	star: (id, value) => ipcRenderer.invoke("star", id, value),
+	similar: (artist) => ipcRenderer.invoke("similar", artist),
 	playlist: (id) => ipcRenderer.invoke("playlist", id),
 	progress: (callback) => {
 		const listener = (_, count) => callback(count);

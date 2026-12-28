@@ -1,3 +1,4 @@
+import { offlineLibrary } from "./useDownloads";
 import { LanguageSelect, useLocale } from "./locale";
 import { useEffect, useState } from "react";
 import { ArrowRight, LoaderCircle } from "lucide-react";
@@ -5,12 +6,9 @@ import { catalog } from "./library";
 const api = window.sawnic;
 export function Brand() {
 	return (
-		<>
-			<svg className="brandDisc" aria-hidden="true">
-				<use href="#sawnic-disc" />
-			</svg>
-			<span className="wordmark">Sawnic</span>
-		</>
+		<svg className="brandDisc" role="img" aria-label="Sawnic">
+			<use href="#sawnic-disc" />
+		</svg>
 	);
 }
 export function Session({ Player }) {
@@ -29,7 +27,7 @@ export function Session({ Player }) {
 		if (session.restoreFailed) setError("restoreFailed");
 		if (session.user) {
 			const result = await api.load();
-			setData(catalog(result));
+			setData(catalog(offlineLibrary(session, result)));
 		}
 		setBusy(false);
 	}

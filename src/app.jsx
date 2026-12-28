@@ -1,3 +1,27 @@
+import { PlaylistDownload } from "./PlaylistDownload";
+import { useDownloads } from "./useDownloads";
+import { Fragment } from "react";
+import { useSleep, SleepPanel } from "./sleep";
+import { recommend, extendQueue, stopAutoplay } from "./radio";
+import { playlistItems } from "./browse.js";
+import { useBrowse } from "./useBrowse";
+import { useSound } from "./useSound";
+import { transitionLength, remaining } from "./sound";
+import {
+	readSession,
+	useSessionQueue,
+	useListening,
+	useMediaKeys,
+	useQueueDrag,
+} from "./playerHooks";
+import {
+	makeQueue,
+	moveUpcoming,
+	toggleShuffle,
+	advance,
+	enqueueNext,
+	pruneQueue,
+} from "./queue.js";
 import {
 	trackPlayback,
 	updateTrackPlayback,
@@ -12,7 +36,15 @@ import { useContext, createContext, useMemo } from "react";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
+	Moon,
+	Radio,
+	Download,
+	CircleCheck,
 	House,
+	Link2,
+	GripVertical,
+	Trash2,
+	Pencil,
 	Heart,
 	Disc3,
 	UsersRound,
@@ -47,7 +79,7 @@ import {
 	Menu,
 } from "lucide-react";
 import { Lyrics, useAlbumFilter } from "./features";
-import { catalog, makeMix } from "./library";
+import { catalog, makeMix, recentAlbums } from "./library";
 const Catalog = createContext(null);
 const nav = [
 	["home", House],
@@ -84,14 +116,6 @@ function TrackLead({ art, number, running }) {
 }
 const time = (n) =>
 	Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0");
-function shuffle(ids) {
-	const a = [...ids];
-	for (let i = a.length - 1; i > 0; i--) {
-		const j = Math.floor(Math.random() * (i + 1));
-		[a[i], a[j]] = [a[j], a[i]];
-	}
-	return a;
-}
 function Icon({
 	icon: El,
 	label,
@@ -141,8 +165,8 @@ function Title({ children, right }) {
 		</div>
 	);
 }
-function Shelf({ ids, people, onSelect, onPlay }) {
-	const { ui, format } = useLocale();
+function Shelf({ title, ids, people, onSelect, onPlay }) {
+	const { ui } = useLocale();
 	const ref = useRef(null);
 	const slide = (d) =>
 		ref.current.scrollBy({
@@ -174,7 +198,7 @@ function Shelf({ ids, people, onSelect, onPlay }) {
 					</>
 				}
 			>
-				{people ? ui.artists : ui.albums}
+				{title}
 			</Title>
 			<div ref={ref} className="shelf">
 				{ids.map((id) => (
@@ -185,16 +209,16 @@ function Shelf({ ids, people, onSelect, onPlay }) {
 	);
 }
 function Tile({ people, id, onSelect, onPlay }) {
-	const { ui, format } = useLocale();
+	const { format } = useLocale();
 	const t = useContext(Catalog)[id];
 	return (
 		<div className={"tile " + (people ? "artist" : "")}>
 			<button className="tileMain" onClick={() => onSelect(id)}>
 				<Cover n={t.art} />
 				<strong>{people ? t.artist : t.album}</strong>
-				<small>
-					{people ? ui.artist : [t.artist, t.year].filter(Boolean).join(" · ")}
-				</small>
+				{!people && (
+					<small>{[t.artist, t.year].filter(Boolean).join(" · ")}</small>
+				)}
 			</button>
 			<Icon
 				cls="pop"
@@ -204,6 +228,35 @@ function Tile({ people, id, onSelect, onPlay }) {
 				icon={Play}
 				onClick={() => onPlay(id)}
 			/>
+		</div>
+	);
+}
+function ServerStatus({ server }) {
+	const { ui } = useLocale();
+	const [status, setStatus] = useState("checking");
+	useEffect(() => {
+		let active = true,
+			pending = false;
+		async function check() {
+			if (pending || document.hidden) return;
+			pending = true;
+			const state = await window.sawnic.serverStatus().catch(() => "offline");
+			if (active) setStatus(state);
+			pending = false;
+		}
+		check();
+		const timer = setInterval(check, 30000);
+		document.addEventListener("visibilitychange", check);
+		return () => {
+			active = false;
+			clearInterval(timer);
+			document.removeEventListener("visibilitychange", check);
+		};
+	}, [server]);
+	return (
+		<div className="serverStatus" role="status" aria-live="polite">
+			<span>{new URL(server).host}</span>
+			<strong data-status={status}>{ui["server_" + status]}</strong>
 		</div>
 	);
 }
@@ -222,15 +275,32 @@ function App({ data: initialData, account, logout, setAccount }) {
 	const [limit, setLimit] = useState(100);
 	const [queueLimit, setQueueLimit] = useState(80);
 	const [loadingList, setLoadingList] = useState(false);
+	const [failedList, setFailedList] = useState(null);
+	const [listAttempt, retryList] = useState(0);
 	const pending = useRef(new Set());
+	const [editing, setEditing] = useState(false),
+		[sharing, setSharing] = useState(false);
+	const listRevision = useRef(0);
 	const [compact, setCompact] = useState(false),
 		[mobile, setMobile] = useState(false);
-	const [trail, setTrail] = useState(["home"]),
+	const [hidden, setHidden] = usePreference("hiddenSections", []);
+	const [startPage, setStartPage] = usePreference("startPage", "home");
+	const startPages = [...nav.map(([key]) => key), "new", "top"].filter(
+		(key) => key === "home" || !hidden.includes(key),
+	);
+	const initialPage = startPages.includes(startPage) ? startPage : "home";
+	const [trail, setTrail] = useState([initialPage]),
 		[pos, setPos] = useState(0),
 		[query, setQuery] = useState("");
 	const [lists, setLists] = useState(initialLists),
 		[fav, setFav] = useState(favs),
 		[history, setHistory] = useState(recent);
+	const files = useDownloads(account, library, fav, ui, notify, {
+		list: window.sawnic.downloads,
+		change: window.sawnic.download,
+		offline: data.offline,
+	});
+	const { saved: downloads, jobs: pendingFiles } = files;
 	const [panel, setPanel] = useState(""),
 		[menu, setMenu] = useState(null),
 		[notice, say] = useState("");
@@ -250,27 +320,57 @@ function App({ data: initialData, account, logout, setAccount }) {
 	);
 	const [mixID, setMixID] = useState(0),
 		[mixList, setMixList] = useState(mixes);
-	const [queue, setQueue] = useState(mixes[0].ids),
-		[index, setIndex] = useState(0);
+	const sessionKey =
+		"sawn.queue." + JSON.stringify([account.server, account.user]);
+	const [saved] = useState(() => readSession(sessionKey, initialData));
+	const [albumHistory, rememberAlbums] = usePreference(
+		"albumHistory." + sessionKey,
+		[],
+	);
+	const recentShelf = useMemo(
+		() => recentAlbums(data, albumHistory),
+		[data, albumHistory],
+	);
+	const [reportStats, setReportStats] = usePreference("reportStats", true);
+	const [playback, setPlayback] = useState(
+		() => saved?.queue ?? makeQueue(mixes[0].ids),
+	);
+	const drag = useQueueDrag(playback, setPlayback, moveUpcoming);
+	const { entries: queue, index, random } = playback;
 	const [playing, setPlaying] = useState(false),
-		[elapsed, setElapsed] = useState(0),
-		[volume, setVolume] = useState(72),
-		[repeat, setRepeat] = useState(0),
-		[random, setRandom] = useState(false);
+		[elapsed, setElapsed] = useState(saved?.elapsed ?? 0),
+		[savedVolume, saveVolume] = usePreference("volume", 72),
+		[muted, setMuted] = usePreference("muted", false),
+		[repeat, setRepeat] = useState(saved?.repeat ?? 0);
+	const volume = muted
+		? 0
+		: savedVolume > 0 && savedVolume <= 100
+			? savedVolume
+			: 72;
+	function setVolume(value) {
+		setMuted(!value);
+		if (value) saveVolume(value);
+	}
 	const [picked, setPicked] = useState(null),
 		[showSpeed, setShowSpeed] = usePreference("showSpeed", false),
 		[trackRates, setTrackRates] = usePreference("trackRates", []),
 		[dense, setDense] = usePreference("dense", false),
-		[hidden, setHidden] = usePreference("hiddenSections", []),
 		[duration, setDuration] = useState(0),
 		[mp3Fallback, setMp3Fallback] = useState(false);
+	const [shortSearch, setShortSearch] = useState(false);
 	const input = useRef(null),
 		audio = useRef(null),
 		main = useRef(null),
-		timer = useRef(),
-		lastVolume = useRef(72);
+		timer = useRef();
+	useEffect(() => {
+		const observer = new ResizeObserver(([entry]) => {
+			setShortSearch(entry.contentRect.width < 190);
+		});
+		observer.observe(input.current);
+		return () => observer.disconnect();
+	}, []);
 	const page = query ? "search" : trail[pos],
-		current = all[queue[index]],
+		current = all[queue[index].id],
 		mix = mixList[mixID];
 	const rateKey = JSON.stringify([
 		account.server,
@@ -284,7 +384,86 @@ function App({ data: initialData, account, logout, setAccount }) {
 	function changePlayback(patch) {
 		setTrackRates((rates) => updateTrackPlayback(rates, rateKey, patch));
 	}
+	const sound = useSound(audio, volume, current.replayGain);
+	const sleep = useSleep(audio, sound, setPlaying);
+	const countdown =
+		sleep.left == null
+			? sleep.end
+				? ui.endTrack
+				: ui.sleepTimer
+			: time(sleep.left);
+	const [radio, setRadio] = useState(null);
+	const skipped = useRef([]);
+	const { autoplay } = sound.settings;
+	const lastExtension = useRef(null);
+	useEffect(() => {
+		if (!autoplay || repeat) {
+			lastExtension.current = null;
+			setPlayback(stopAutoplay);
+			return;
+		}
+		if (!playing || queue.length - index > 3 || playback.autoStopped) return;
+		// Removing a recommendation should not cause it to immediately reappear.
+		if (lastExtension.current === queue[index]) return;
+		const extended = extendQueue(playback, data, {
+			fav,
+			history,
+			skipped: skipped.current,
+		});
+		if (extended !== playback) {
+			lastExtension.current = queue[index];
+			setPlayback((q) => (q === playback ? extended : q));
+		}
+	}, [autoplay, repeat, playing, playback, data, history, fav]);
 	const total = duration || current.seconds;
+	const listening = useListening(
+		saved,
+		reportStats,
+		current,
+		total,
+		(id) => {
+			setData((prev) => {
+				const library = prev.library.slice();
+				library[id] = {
+					...library[id],
+					plays: library[id].plays + 1,
+					played: new Date().toISOString(),
+				};
+				const top = prev.ids
+					.filter((i) => library[i].plays > 0)
+					.sort((a, b) => library[b].plays - library[a].plays);
+				return { ...prev, library, top };
+			});
+		},
+		() => notify(ui.statsFailed),
+	);
+	useSessionQueue(
+		sessionKey,
+		playback,
+		library,
+		repeat,
+		elapsed,
+		current.remote,
+		listening.stats,
+	);
+	useMediaKeys(current, playing, {
+		play: () => setPlaying(true),
+		pause: () => setPlaying(false),
+		nexttrack: () => next(),
+		previoustrack: () => next(-1),
+		stop: () => {
+			setPlaying(false);
+			seek(0);
+		},
+		seekto: ({ seekTime }) => {
+			if (Number.isFinite(seekTime))
+				seek(Math.max(0, Math.min(total, seekTime)));
+		},
+		seekforward: ({ seekOffset }) =>
+			seek(Math.min(total, elapsed + (seekOffset || 10))),
+		seekbackward: ({ seekOffset }) =>
+			seek(Math.max(0, elapsed - (seekOffset || 10))),
+	});
 	const base = useMemo(() => {
 		const ids = data.ids;
 		const q = query.toLowerCase().trim();
@@ -293,9 +472,9 @@ function App({ data: initialData, account, logout, setAccount }) {
 			albums,
 			artists,
 			songs: ids,
-			recent: history,
+			recent: recentShelf,
 			new: data.newest,
-			recentAlbums: data.recentRecords,
+
 			top: data.top,
 
 			search: q
@@ -307,7 +486,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 					)
 				: [],
 		};
-	}, [data, all, query, fav, history]);
+	}, [data, all, query, fav, recentShelf]);
 	const albumFilter = useAlbumFilter(
 		data,
 		history,
@@ -321,20 +500,33 @@ function App({ data: initialData, account, logout, setAccount }) {
 		key = parts.join("/");
 	const album = kind === "album" || kind === "artist" ? all[key] : null;
 	const list = kind === "list" ? lists[key] : null;
+	const batch = list?.loaded && list.ids.length ? files.playlist(list) : null;
+	const browse = useBrowse(
+		data,
+		list?.key ? "list/" + list.key : page,
+		list?.ids ?? base[page],
+		() => {
+			setLimit(100);
+			main.current.scrollTop = 0;
+		},
+	);
+	const station = page === "radio" ? radio : null;
 	const content = useMemo(
 		() =>
 			album
 				? data.group(album.id, kind === "artist")
 				: list
-					? list.ids
-					: kind === "genre"
-						? data.ids.filter((i) => library[i].genre === library[key].genre)
-						: kind === "mix"
-							? mixList[key].ids
-							: page === "albums"
-								? albumFilter.ids
-								: base[page] || [],
-		[page, base, mixList, list, albumFilter.ids],
+					? (browse.ids ?? list.ids)
+					: station
+						? station.ids
+						: kind === "genre"
+							? data.ids.filter((i) => library[i].genre === library[key].genre)
+							: kind === "mix"
+								? mixList[key].ids
+								: page === "albums"
+									? albumFilter.ids
+									: (browse.ids ?? base[page] ?? []),
+		[page, base, mixList, list, station, albumFilter.ids, browse.ids],
 	);
 	const pageTitle = album
 		? kind === "artist"
@@ -360,8 +552,6 @@ function App({ data: initialData, account, logout, setAccount }) {
 		setMobile(false);
 	}
 	function go(p) {
-		if (p === "recent" && !history.length && data.recentRecords.length)
-			p = "recentAlbums";
 		setLimit(100);
 		close();
 		setQuery("");
@@ -398,6 +588,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 	useEffect(() => {
 		let active = true;
 		setLoadingList(false);
+		setFailedList(null);
 		if (list?.key && !list.loaded) {
 			setLoadingList(true);
 			window.sawnic
@@ -407,13 +598,13 @@ function App({ data: initialData, account, logout, setAccount }) {
 						setLists((prev) =>
 							prev.map((l) =>
 								l === list
-									? { ...l, ids: data.toIds(remoteIds), loaded: true }
+									? { ...l, ...playlistItems(data, remoteIds), loaded: true }
 									: l,
 							),
 						);
 				})
 				.catch(() => {
-					if (active) notify(ui.playlistFailed);
+					if (active) setFailedList(list);
 				})
 				.finally(() => {
 					if (active) setLoadingList(false);
@@ -422,7 +613,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 		return () => {
 			active = false;
 		};
-	}, [list]);
+	}, [list, listAttempt]);
 	useEffect(() => {
 		let closed = false,
 			busy = false,
@@ -432,14 +623,16 @@ function App({ data: initialData, account, logout, setAccount }) {
 			busy = true;
 			last = Date.now();
 			const atStart = favRevision.current;
+			const listsAtStart = listRevision.current;
 			try {
 				const fresh = await window.sawnic.sync();
 				if (closed) return;
-				setSyncError(false);
+				setSyncError(Boolean(fresh?.playlistsUnavailable));
 				if (!fresh) return;
 				const next = catalog(fresh, data);
 				const active = new Set(next.ids);
 				setData(next);
+				setPlayback((q) => pruneQueue(q, active));
 				if (atStart === favRevision.current && !pending.current.size)
 					setFav(next.favs);
 				setHistory((prev) =>
@@ -453,17 +646,22 @@ function App({ data: initialData, account, logout, setAccount }) {
 						.filter((id) => active.has(id))
 						.slice(0, 100),
 				);
-				setLists((prev) => {
-					const incoming = new Map(next.initialLists.map((l) => [l.key, l]));
-					const updated = prev.map((l) => {
-						if (!l.key)
-							return { ...l, ids: l.ids.filter((id) => active.has(id)) };
-						const item = incoming.get(l.key);
-						incoming.delete(l.key);
-						return item || { ...l, hidden: true, loaded: true, ids: [] };
+				if (listsAtStart === listRevision.current)
+					setLists((prev) => {
+						const incoming = new Map(
+							fresh.playlistsUnavailable
+								? []
+								: next.initialLists.map((l) => [l.key, l]),
+						);
+						const updated = prev.map((l) => {
+							if (!l.key || fresh.playlistsUnavailable)
+								return { ...l, ids: l.ids.filter((id) => active.has(id)) };
+							const item = incoming.get(l.key);
+							incoming.delete(l.key);
+							return item || { ...l, hidden: true, loaded: true, ids: [] };
+						});
+						return [...updated, ...incoming.values()];
 					});
-					return [...updated, ...incoming.values()];
-				});
 				setMixList((prev) =>
 					prev.map((m) => {
 						if (m.kind > 1 || m.ids.some((id) => !active.has(id)))
@@ -501,6 +699,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 		}
 	}
 	function jump(seconds) {
+		sound.cancel();
 		if (!audio.current.hasAttribute("src")) audio.current.src = current.url;
 		audio.current.currentTime = seconds;
 		setElapsed(seconds);
@@ -511,38 +710,98 @@ function App({ data: initialData, account, logout, setAccount }) {
 		setMobile(false);
 		setPanel((v) => (v === name ? "" : name));
 	}
-	function play(q, i = 0) {
-		if (!q.length) return;
+	function transition(target) {
+		if (!target || !playing || !sound.settings.fade) return 0;
+		const t = all[target.entries[target.index].id];
+		if (t.id === current.id) return 0;
+		const key = JSON.stringify([account.server, account.user, t.remote]);
+		return transitionLength(
+			sound.settings.fade,
+			audio.current,
+			t.seconds,
+			trackPlayback(trackRates, key, showSpeed).speed,
+		);
+	}
+	function playQueue(nextQueue) {
+		sound.swap(transition(nextQueue));
+		listening.reset();
 		setQueueLimit(80);
-		setQueue(q);
-		setIndex(i);
+		setPlayback(nextQueue);
 		setPlaying(true);
 		setElapsed(0);
-		if (q[i] === current.id && current.url) {
+		if (nextQueue.entries[nextQueue.index].id === current.id && current.url) {
 			audio.current.currentTime = 0;
 			if (playing) startAudio();
 		}
 	}
-	function select(id, q) {
-		if (current.id === id && (playing || elapsed > 0)) setPlaying(!playing);
-		else play(q, q.indexOf(id));
+	function play(q, i = 0, shuffle = random) {
+		if (q.length) playQueue(makeQueue(q, i, shuffle));
+	}
+	function select(q, i, active) {
+		if (active && (playing || elapsed > 0)) setPlaying(!playing);
+		else play(q, i);
+	}
+	function startRadio(seed, refresh = false) {
+		const replace = !refresh || playback.source === radio?.ids;
+		const keep = refresh && replace && current.id !== seed;
+		// Keep the playing song in the same slot while refreshing the selection.
+		const first = keep ? [seed, current.id] : [seed];
+		const start = first.length - 1;
+		function selection(similar) {
+			return [
+				...first,
+				...recommend(data, seed, {
+					fav,
+					history,
+					similar,
+					skipped: skipped.current,
+					exclude: first,
+					count: 40 - first.length,
+				}),
+			];
+		}
+		const ids = selection([]);
+		const artist = library[seed].artistId;
+		const initial = { seed, ids, loading: !!artist };
+		setRadio(initial);
+		go("radio");
+		const order = makeQueue(ids, start);
+		if (replace) {
+			if (refresh || (current.id === seed && playing)) setPlayback(order);
+			else playQueue(order);
+		}
+		if (!artist) return;
+		window.sawnic
+			.similar(artist)
+			.catch(() => [])
+			.then((remote) => {
+				const similar = data.toIds(remote);
+				const updated = similar.length ? selection(similar) : ids;
+				setRadio((r) =>
+					r === initial ? { seed, ids: updated, loading: false } : r,
+				);
+				// Never overwrite a queue edited while the server was responding.
+				if (replace && updated !== ids)
+					setPlayback((q) => (q === order ? makeQueue(updated, start) : q));
+			});
 	}
 	function next(d = 1, ended = false) {
-		if (ended && repeat === 2) {
-			play(queue, index);
+		if (d < 0 && playing) {
+			jump(0);
 			return;
 		}
-		if (ended && !random && !repeat && index === queue.length - 1) {
+		if (!ended && d === 1 && elapsed < 20)
+			skipped.current = [
+				current.id,
+				...skipped.current.filter((id) => id !== current.id),
+			].slice(0, 30);
+		const target = advance(playback, d, ended, repeat);
+		if (target) playQueue(target);
+		else {
+			listening.reset();
 			setElapsed(0);
 			setPlaying(false);
-			return;
 		}
-		let to = (index + d + queue.length) % queue.length;
-		if (random && queue.length > 1 && d === 1)
-			to =
-				(index + 1 + Math.floor(Math.random() * (queue.length - 1))) %
-				queue.length;
-		play(queue, to);
 	}
 	function startAudio(fallback = false) {
 		const a = audio.current;
@@ -555,6 +814,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 			a.src = url.href;
 			if (elapsed > 0) a.currentTime = elapsed;
 		}
+		sound.start();
 		const source = a.src;
 		a.play().catch((err) => {
 			// Media errors are handled by onError. Ignore rejected plays from an old source.
@@ -598,31 +858,113 @@ function App({ data: initialData, account, logout, setAccount }) {
 		[],
 	);
 	function seek(n) {
+		sound.cancel();
 		setElapsed(n);
 		if (audio.current.hasAttribute("src") && total)
 			audio.current.currentTime = n;
 	}
-	function options(e, id) {
+	function options(e, id, row = null) {
 		e.preventDefault();
 		e.stopPropagation();
 		setPanel("");
 		setMenu({
 			id,
+			row,
 			x: Math.max(6, Math.min(e.clientX, innerWidth - 246)),
-			y: Math.max(6, Math.min(e.clientY, innerHeight - 245)),
+			y: Math.max(6, Math.min(e.clientY, innerHeight - (list ? 455 : 402))),
 		});
 	}
 	function toggleList(id) {
 		setPicked(id);
 		togglePanel("add");
 	}
-	function addList(name) {
-		const v = name.trim();
-		if (!v) return;
-		setLists([...lists, { title: v, ids: picked == null ? [] : [picked] }]);
-		setPicked(null);
-		go("list/" + lists.length);
-		notify(ui.playlistCreated);
+	async function copyLink(id) {
+		if (sharing) return;
+		setSharing(true);
+		try {
+			await window.sawnic.copyTrackLink(all[id].remote);
+			notify(ui.copiedLink);
+		} catch {
+			notify(ui.linkFailed);
+		} finally {
+			setSharing(false);
+		}
+	}
+	async function changeList(action, target, song, name, position) {
+		if (editing) return;
+		const title = name?.trim();
+		if ((action === "create" || action === "rename") && !title) return;
+		if (
+			title &&
+			lists.some(
+				(l) =>
+					!l.hidden &&
+					l.key !== target?.key &&
+					l.title.toLowerCase() === title.toLowerCase(),
+			)
+		)
+			return notify(ui.duplicateList);
+		setEditing(true);
+		try {
+			const result = await window.sawnic.playlistChange({
+				action,
+				key: target?.key,
+				track: Array.isArray(song)
+					? song.map((id) => all[id].remote)
+					: song == null
+						? undefined
+						: all[song].remote,
+				name: title,
+				position,
+			});
+			listRevision.current++;
+			if (action === "create") {
+				const next = {
+					...result,
+					ids: Array.isArray(song) ? song : song == null ? [] : [song],
+					loaded: true,
+				};
+				setLists((prev) => [...prev, next]);
+				setPicked(null);
+				go("list/" + lists.length);
+				notify(ui.playlistCreated);
+				return;
+			}
+			setLists((prev) =>
+				prev.map((l) => {
+					if (l.key !== target.key) return l;
+					if (action === "delete")
+						return { ...l, hidden: true, loaded: true, ids: [], count: 0 };
+					if (action === "rename") return { ...l, title };
+					return {
+						...l,
+						...playlistItems(data, result.entries),
+						loaded: true,
+						count: result.entries.length,
+					};
+				}),
+			);
+			if (action === "delete") go("home");
+			else close();
+			notify(
+				action === "add"
+					? result.duplicate
+						? ui.alreadyAdded
+						: format("addedTo", { name: target.title })
+					: action === "delete"
+						? ui.playlistDeleted
+						: ui.playlistUpdated,
+			);
+		} catch (err) {
+			if (err.message.endsWith("changed")) {
+				setLists((prev) =>
+					prev.map((l) => (l.key === target.key ? { ...l, loaded: false } : l)),
+				);
+				notify(ui.listChanged);
+			} else notify(ui.listSaveFailed);
+		} finally {
+			setEditing(false);
+		}
 	}
 	useEffect(() => {
 		const a = audio.current;
@@ -634,7 +976,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 	}, [current.id]);
 	useEffect(() => {
 		audio.current.preservesPitch = preservePitch;
-	}, [preservePitch]);
+	}, [preservePitch, sound.deck]);
 	useEffect(() => {
 		const a = audio.current;
 		// New streams and retries reset playbackRate to defaultPlaybackRate.
@@ -645,11 +987,10 @@ function App({ data: initialData, account, logout, setAccount }) {
 		const timer = setTimeout(publishTrack, 300);
 		return () => clearTimeout(timer);
 	}, [speed, current.id]);
-	useEffect(() => {
-		audio.current.volume = volume / 100;
-	}, [volume]);
+
 	useEffect(() => {
 		if (!playing) {
+			sound.cancel();
 			audio.current.pause();
 			return;
 		}
@@ -699,59 +1040,110 @@ function App({ data: initialData, account, logout, setAccount }) {
 		return (
 			<div className={"tracks " + mode}>
 				{q.slice(0, limit).map((id, i) => {
+					const row = browse.rows?.[i]?.position ?? i;
+					const position =
+						mode === "normal" ? (list?.positions?.[row] ?? row) : null;
 					const t = all[id],
-						active = mode !== "queue" && id === current.id;
+						active =
+							mode !== "queue" &&
+							id === current.id &&
+							(playback.source !== q ||
+								queue[index].slot === null ||
+								queue[index].slot === i);
 					return (
-						<div
-							className={"track " + (active ? "active" : "")}
-							key={i + "-" + id}
-							onContextMenu={(e) => options(e, id)}
-						>
-							<button
-								className="trackmain"
-								aria-label={format(
-									active && playing ? "pauseItem" : "playItem",
-									{ name: t.name + " · " + t.artist },
+						<Fragment key={i + "-" + id}>
+							{mode === "queue" &&
+								queue[index + i + 1]?.auto &&
+								(i === 0 || !queue[index + i]?.auto) && (
+									<h4 className="radioNext">
+										<Radio size={16} />
+										{ui.recommendedNext}
+									</h4>
 								)}
-								onClick={() =>
-									mode === "queue" ? play(queue, index + i + 1) : select(id, q)
-								}
+							<div
+								className={"track " + (active ? "active" : "")}
+								{...(mode === "queue" ? drag.row(index + i + 1) : {})}
+								onContextMenu={(e) => options(e, id, position)}
 							>
-								<TrackLead
-									number={i + 1}
-									art={t.art}
-									running={active && playing}
-								/>
-								<span className="meta">
-									<strong>{t.name}</strong>
-									<small>{t.artist}</small>
-								</span>
-							</button>
-							<button className="albumlink" onClick={() => go("album/" + t.id)}>
-								{t.album}
-							</button>
-							{page === "top" && mode === "normal" && (
-								<small>{quantity("playCount", t.plays)}</small>
-							)}
-							{heart(id)}
-							<small className="dur">{t.seconds ? time(t.seconds) : "—"}</small>
-							{mode === "queue" ? (
-								<Icon
-									label={ui.removeQueue}
-									icon={X}
-									size={17}
+								{mode === "queue" && (
+									<button
+										className="queueGrip"
+										title={ui.moveTrack}
+										aria-label={ui.moveTrack}
+										{...drag.handle(index + i + 1)}
+									>
+										<GripVertical size={17} />
+									</button>
+								)}
+								<button
+									className="trackmain"
+									aria-label={format(
+										active && playing ? "pauseItem" : "playItem",
+										{ name: t.name + " · " + t.artist },
+									)}
 									onClick={() =>
-										setQueue(queue.filter((_, k) => k !== index + i + 1))
+										mode === "queue"
+											? playQueue({ ...playback, index: index + i + 1 })
+											: mode === "mini"
+												? setPlaying(!playing)
+												: select(q, i, active)
 									}
-								/>
-							) : (
-								<Icon
-									label={format("trackMenu", { name: t.name })}
-									icon={Ellipsis}
-									onClick={(e) => options(e, id)}
-								/>
-							)}
-						</div>
+								>
+									<TrackLead
+										number={i + 1}
+										art={t.art}
+										running={active && playing}
+									/>
+									<span className="meta">
+										<strong>
+											{downloads.has(t.remote) && (
+												<CircleCheck
+													size={13}
+													className="accent"
+													aria-label={ui.downloaded}
+												/>
+											)}{" "}
+											{t.name}
+										</strong>
+										<small>{t.artist}</small>
+									</span>
+								</button>
+								<button
+									className="albumlink"
+									onClick={() => go("album/" + t.id)}
+								>
+									{t.album}
+								</button>
+								{page === "top" && mode === "normal" && (
+									<small>{quantity("playCount", t.plays)}</small>
+								)}
+								{heart(id)}
+								<small className="dur">
+									{t.seconds ? time(t.seconds) : "—"}
+								</small>
+								{mode === "queue" ? (
+									<Icon
+										label={ui.removeQueue}
+										icon={X}
+										size={17}
+										onClick={() =>
+											setPlayback({
+												...playback,
+												autoStopped:
+													playback.autoStopped || queue.length === index + 2,
+												entries: queue.filter((_, k) => k !== index + i + 1),
+											})
+										}
+									/>
+								) : (
+									<Icon
+										label={format("trackMenu", { name: t.name })}
+										icon={Ellipsis}
+										onClick={(e) => options(e, id, position)}
+									/>
+								)}
+							</div>
+						</Fragment>
 					);
 				})}
 			</div>
@@ -770,7 +1162,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 					{ui.fav}
 				</Title>
 				<div className="favorites">
-					{fav.slice(0, 8).map((id) => {
+					{fav.slice(0, 8).map((id, i) => {
 						const t = all[id];
 						return (
 							<button
@@ -783,11 +1175,20 @@ function App({ data: initialData, account, logout, setAccount }) {
 									current.id === id && playing ? "pauseItem" : "playItem",
 									{ name: t.name + " · " + t.artist },
 								)}
-								onClick={() => select(id, fav)}
+								onClick={() => select(fav, i, current.id === id)}
 							>
 								<TrackLead art={t.art} running={current.id === id && playing} />
 								<span className="meta">
-									<strong>{t.name}</strong>
+									<strong>
+										{downloads.has(t.remote) && (
+											<CircleCheck
+												size={13}
+												className="accent"
+												aria-label={ui.downloaded}
+											/>
+										)}{" "}
+										{t.name}
+									</strong>
 									<small>{t.artist}</small>
 								</span>
 							</button>
@@ -808,14 +1209,14 @@ function App({ data: initialData, account, logout, setAccount }) {
 		setMixID((mixID + d + mixes.length) % mixes.length);
 	}
 	function mixPlay(m) {
-		const active = queue === m.ids && playing;
+		const active = playback.source === m.ids && playing;
 		return (
 			<button
 				className="primary"
 				onClick={() =>
 					active
 						? setPlaying(false)
-						: queue === m.ids
+						: playback.source === m.ids
 							? setPlaying(true)
 							: play(m.ids)
 				}
@@ -863,7 +1264,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 							label={ui.shuffleMix}
 							icon={Shuffle}
 							cls="glass"
-							onClick={() => play(shuffle(mix.ids))}
+							onClick={() => play(mix.ids, null, true)}
 						/>
 						{mix.kind < 2 && (
 							<Icon
@@ -913,95 +1314,124 @@ function App({ data: initialData, account, logout, setAccount }) {
 			</div>
 		);
 	}
-	function shelf(people = false) {
+	function shelf(section) {
+		const people = section === "artists";
 		return (
 			<Shelf
-				ids={(people ? artists : albums).slice(0, 30)}
+				title={ui[section]}
+				ids={base[section].slice(0, 30)}
 				people={people}
 				onPlay={(id) => play(data.group(id, people))}
 				onSelect={(id) =>
-					go(
-						id === undefined
-							? people
-								? "artists"
-								: "albums"
-							: (people ? "artist/" : "album/") + id,
-					)
+					go(id === undefined ? section : (people ? "artist/" : "album/") + id)
 				}
 			/>
 		);
 	}
-	function historySection(p) {
-		const people = false;
-		const recentFallback =
-			p === "recent" && !history.length && data.recentRecords.length;
-		const tracks = recentFallback ? data.recentRecords : base[p];
-		if (!tracks.length) return null;
-
+	function mostPlayed() {
+		const section = "top",
+			tracks = base.top;
 		return (
 			<section>
 				<Title
 					right={
-						<button
-							className="subtle"
-							onClick={() => go(recentFallback ? "recentAlbums" : p)}
-						>
-							{ui.showAll} <ChevronRight size={16} />
-						</button>
+						!!tracks.length && (
+							<button className="subtle" onClick={() => go(section)}>
+								{ui.showAll}
+								<ChevronRight size={16} />
+							</button>
+						)
 					}
 				>
-					{ui[p]}
+					{ui[section]}
 				</Title>
-				{p === "new" || recentFallback ? (
-					<div className="shelf">
-						{tracks.slice(0, 24).map((id) => (
-							<Tile
-								key={id}
-								id={id}
-								onPlay={(id) => play(data.group(id, people))}
-								onSelect={(id) => go("album/" + id)}
-							/>
-						))}
-					</div>
-				) : (
-					trackRows(base[p], 6)
-				)}
+				{tracks.length ? trackRows(tracks, 6) : <p>{ui.topEmpty}</p>}
 			</section>
 		);
 	}
 	function home() {
-		const lower = (
-			<>
-				{shelf(true)}
-				{historySection("recent")}
-				{historySection("new")}
-				{historySection("top")}
-			</>
-		);
 		return (
 			<>
 				{banner()}
 				{favorites()}
-				{shelf()}
-				{lower}
+				{recentShelf.length ? (
+					shelf("recent")
+				) : (
+					<section>
+						<Title>{ui.recent}</Title>
+						<p>{ui.historyEmpty}</p>
+					</section>
+				)}
+				{shelf("new")}
+				{mostPlayed()}
+				{shelf("artists")}
 			</>
 		);
 	}
 	function view() {
 		const grid =
 				page === "artists" ||
-				page === "recentAlbums" ||
+				page === "recent" ||
 				page === "albums" ||
 				page === "new",
 			people = page === "artists";
 		return (
 			<div className="page">
 				<div className="pagehead">
+					{station && <Cover n={all[station.seed].art} />}
 					{(album || kind === "mix") && (
 						<Cover n={album ? album.art : mixList[key].art[1]} />
 					)}
 					<div>
 						<h1>{pageTitle}</h1>
+						{batch && (
+							<PlaylistDownload
+								key={list.key}
+								className="savePlaylist"
+								batch={batch}
+								ui={ui}
+							/>
+						)}
+						{station && (
+							<>
+								<p>
+									{all[station.seed].name} · {all[station.seed].artist}
+								</p>
+								<div className="row playlistActions">
+									<Icon
+										icon={RefreshCw}
+										label={ui.refreshRadio}
+										disabled={station.loading}
+										onClick={() => startRadio(station.seed, true)}
+									/>
+									<Icon
+										icon={ListPlus}
+										label={ui.saveRadio}
+										disabled={station.loading}
+										onClick={() => {
+											setPicked(station);
+											togglePanel("saveRadio");
+										}}
+									/>
+								</div>
+							</>
+						)}
+						{list?.key && !list.hidden && !list.readonly && (
+							<div className="row playlistActions">
+								<Icon
+									icon={Pencil}
+									label={ui.renameList}
+									size={16}
+									onClick={() => togglePanel("rename")}
+								/>
+								<Icon
+									icon={Trash2}
+									label={ui.deleteList}
+									size={16}
+									onClick={() => togglePanel("delete")}
+								/>
+							</div>
+						)}
 						{album && (
 							<p>
 								{kind === "artist"
@@ -1018,15 +1448,22 @@ function App({ data: initialData, account, logout, setAccount }) {
 								<Icon
 									icon={Shuffle}
 									label={ui.shuffle}
-									onClick={() => play(shuffle(content))}
+									onClick={() => play(content, null, true)}
 								/>
 								<small>{quantity("trackCount", content.length)}</small>
 							</div>
 						)}
 					</div>
 				</div>
+				{(!list || list.loaded) && browse.controls}
 				{page === "albums" && albumFilter.controls}
-				{page === "albums" && !content.length ? (
+				{browse.controls &&
+				(!list || list.ids.length > 0) &&
+				!content.length ? (
+					<p>
+						{page === "fav" && !fav.length ? ui.emptyFavorites : ui.noFiltered}
+					</p>
+				) : page === "albums" && !content.length ? (
 					<p>{ui.noAlbums}</p>
 				) : page === "genres" ? (
 					<div className="genres">
@@ -1037,6 +1474,8 @@ function App({ data: initialData, account, logout, setAccount }) {
 							</button>
 						))}
 					</div>
+				) : page === "recent" && !content.length ? (
+					<p>{ui.historyEmpty}</p>
 				) : grid ? (
 					<div className="grids">
 						{content.slice(0, limit).map((id) => (
@@ -1050,6 +1489,17 @@ function App({ data: initialData, account, logout, setAccount }) {
 					</div>
 				) : loadingList ? (
 					<p>{ui.loadingPlaylist}</p>
+				) : list && failedList === list ? (
+					<div role="alert">
+						<p>{ui.playlistFailed}</p>
+						<button
+							className="resetNav"
+							onClick={() => retryList((n) => n + 1)}
+						>
+							<RefreshCw size={16} />
+							{ui.retry}
+						</button>
+					</div>
 				) : content.length ? (
 					trackRows(content, limit)
 				) : (
@@ -1058,9 +1508,11 @@ function App({ data: initialData, account, logout, setAccount }) {
 							? ui.noResults
 							: list?.key
 								? ui.playlistEmpty
-								: page === "recent"
-									? ui.historyEmpty
-									: ui.playlistHint}
+								: page === "top"
+									? ui.topEmpty
+									: page === "recent"
+										? ui.historyEmpty
+										: ui.playlistHint}
 					</p>
 				)}
 				{(page === "genres" ? data.genres.length : content.length) > limit && (
@@ -1098,7 +1550,11 @@ function App({ data: initialData, account, logout, setAccount }) {
 			);
 		}
 		const titles = {
+			sleep: ui.sleepTimer,
+			saveRadio: ui.saveRadio,
 			add: ui.add,
+			rename: ui.renameList,
+			delete: ui.deleteList,
 			create: ui.create,
 			queue: ui.queue,
 			now: ui.now,
@@ -1110,20 +1566,36 @@ function App({ data: initialData, account, logout, setAccount }) {
 			<form
 				onSubmit={(e) => {
 					e.preventDefault();
-					addList(e.target.titleInput.value);
+					changeList(
+						panel === "rename" ? "rename" : "create",
+						panel === "rename" ? list : null,
+						panel === "saveRadio"
+							? picked.ids
+							: panel === "add"
+								? picked
+								: null,
+						e.target.titleInput.value,
+					);
 				}}
 			>
-				<small>{ui.playlistSession}</small>
+				<small>{ui.serverPlaylist}</small>
 				<input
 					required
-					maxLength={50}
+					maxLength={100}
+					defaultValue={
+						panel === "saveRadio"
+							? (ui.radio + " · " + all[picked.seed].name).slice(0, 100)
+							: panel === "rename"
+								? list?.title
+								: ""
+					}
 					name="titleInput"
 					placeholder={ui.playlistName}
 					aria-label={ui.playlistName}
 				/>
-				<button className="primary">
-					<Plus size={18} />
-					{ui.createButton}
+				<button className="primary" disabled={editing}>
+					{panel === "rename" ? <Pencil size={17} /> : <Plus size={18} />}
+					{panel === "rename" ? ui.saveList : ui.createButton}
 				</button>
 			</form>
 		);
@@ -1141,6 +1613,9 @@ function App({ data: initialData, account, logout, setAccount }) {
 				<Title right={<Icon icon={X} label={ui.close} onClick={close} />}>
 					{titles[panel]}
 				</Title>
+				{panel === "sleep" && (
+					<SleepPanel sleep={sleep} countdown={countdown} close={close} />
+				)}
 				{panel === "lyrics" && (
 					<Lyrics
 						key={current.remote}
@@ -1158,7 +1633,13 @@ function App({ data: initialData, account, logout, setAccount }) {
 							<button
 								className="subtle"
 								disabled={queue.length <= index + 1}
-								onClick={() => setQueue(queue.slice(0, index + 1))}
+								onClick={() =>
+									setPlayback({
+										...playback,
+										autoStopped: true,
+										entries: queue.slice(0, index + 1),
+									})
+								}
 							>
 								{ui.clear}
 							</button>
@@ -1168,7 +1649,9 @@ function App({ data: initialData, account, logout, setAccount }) {
 						) : (
 							<>
 								{trackRows(
-									queue.slice(index + 1, index + 1 + queueLimit),
+									queue
+										.slice(index + 1, index + 1 + queueLimit)
+										.map((entry) => entry.id),
 									queueLimit,
 									"queue",
 								)}
@@ -1188,7 +1671,14 @@ function App({ data: initialData, account, logout, setAccount }) {
 					<>
 						<Cover n={current.art} cls="jumbo" />
 						<Title right={heart(current.id)}>{current.name}</Title>
-						<p>{current.artist}</p>
+						<p>
+							<button
+								className="nowArtist"
+								onClick={() => go("artist/" + current.id)}
+							>
+								{current.artist}
+							</button>
+						</p>
 						<p>{current.album}</p>
 						<button className="link" onClick={() => togglePanel("lyrics")}>
 							<MicVocal />
@@ -1198,44 +1688,49 @@ function App({ data: initialData, account, logout, setAccount }) {
 					</>
 				)}
 				{panel === "add" &&
-					lists.map(
-						(l, i) =>
-							!l.key && (
-								<button
-									className="link"
-									key={i}
-									onClick={() => {
-										if (!l.ids.includes(picked)) {
-											setLists(
-												lists.map((x, k) =>
-													k === i ? { ...l, ids: [...l.ids, picked] } : x,
-												),
-											);
-											notify(format("addedTo", { name: l.title }));
-										}
-										close();
-									}}
-								>
-									<Cover n={l.cover || all[l.ids[0]]?.art} />
-									{l.title}
-									{l.ids.includes(picked) && <Check size={17} />}
-								</button>
-							),
-					)}
-				{(panel === "add" || panel === "create") && form}
+					lists
+						.filter((l) => !l.hidden && !l.readonly)
+						.map((l) => (
+							<button
+								className="link"
+								key={l.key}
+								disabled={editing || l.ids.includes(picked)}
+								onClick={() => changeList("add", l, picked)}
+							>
+								<Cover n={l.cover || all[l.ids[0]]?.art} />
+								<strong>{l.title}</strong>
+								{l.ids.includes(picked) && <Check size={17} />}
+							</button>
+						))}
+				{["add", "create", "rename", "saveRadio"].includes(panel) && form}
+				{panel === "delete" && list && (
+					<>
+						<p>{format("confirmDelete", { name: list.title })}</p>
+						<div className="row">
+							<button onClick={close}>{ui.cancel}</button>
+							<button
+								disabled={editing}
+								className="primary"
+								onClick={() => changeList("delete", list)}
+							>
+								{ui.deleteList}
+							</button>
+						</div>
+					</>
+				)}
 				{panel === "profile" && (
 					<>
 						<div className="row">
 							<span className="avatar">{initial}</span>
 							<div className="meta">
 								<strong>{account.user}</strong>
-								<small>{new URL(account.server).host}</small>
+								<small>
+									{quantity("trackCount", data.ids.length)} ·{" "}
+									{quantity("albumCount", albums.length)}
+								</small>
 							</div>
 						</div>
-						<p>
-							{quantity("trackCount", data.ids.length)} ·{" "}
-							{quantity("albumCount", albums.length)}
-						</p>
+						<ServerStatus server={account.server} />
 						<button className="link" onClick={logout}>
 							{ui.signOut}
 						</button>
@@ -1252,6 +1747,13 @@ function App({ data: initialData, account, logout, setAccount }) {
 							setDense,
 							showSpeed,
 							setShowSpeed,
+							reportStats,
+							setReportStats,
+							files,
+							sound: sound.settings,
+							startPage: initialPage,
+							startPages,
+							setStartPage,
 							hidden,
 							setHidden,
 						}}
@@ -1273,12 +1775,13 @@ function App({ data: initialData, account, logout, setAccount }) {
 					icon={Shuffle}
 					label={ui.shuffleOrder}
 					cls={random ? "accent" : ""}
-					onClick={() => setRandom(!random)}
+					aria-pressed={random}
+					onClick={() => setPlayback(toggleShuffle(playback))}
 					size={18}
 				/>
 				<Icon
 					icon={SkipBack}
-					label={ui.previousTrack}
+					label={playing ? ui.restartTrack : ui.previousTrack}
 					solid
 					onClick={() => next(-1)}
 				/>
@@ -1305,6 +1808,24 @@ function App({ data: initialData, account, logout, setAccount }) {
 			</>
 		);
 	}
+	const historyControls = (
+		<div className="historyControls">
+			<Icon
+				cls="prev"
+				icon={ChevronLeft}
+				label={ui.back}
+				disabled={!pos && !query}
+				onClick={() => move(-1)}
+			/>
+			<Icon
+				cls="forward"
+				icon={ChevronRight}
+				label={ui.forward}
+				disabled={pos === trail.length - 1 || !!query}
+				onClick={() => move(1)}
+			/>
+		</div>
+	);
 	return (
 		<Catalog.Provider value={all}>
 			<div
@@ -1316,46 +1837,98 @@ function App({ data: initialData, account, logout, setAccount }) {
 				}
 				onClick={() => setMenu(null)}
 			>
-				<audio
-					preload="none"
-					ref={audio}
-					onLoadedMetadata={() =>
-						setDuration(
-							Number.isFinite(audio.current.duration)
-								? audio.current.duration
-								: 0,
-						)
-					}
-					onTimeUpdate={() => {
-						setElapsed(audio.current.currentTime);
-					}}
-					onPause={() => window.sawnic.playback(null)}
-					onSeeked={publishTrack}
-					onPlaying={() => {
-						publishTrack();
-						setHistory((h) =>
-							h[0] === current.id
-								? h
-								: [current.id, ...h.filter((i) => i !== current.id)].slice(
-										0,
-										100,
-									),
-						);
-					}}
-					onEnded={() => {
-						window.sawnic.playback(null);
-						next(1, true);
-					}}
-					onError={playbackError}
-				/>
+				{[0, 1].map((d) => (
+					<audio
+						key={d}
+						crossOrigin="anonymous"
+						preload="none"
+						data-active={sound.deck === d}
+						{...(sound.deck === d
+							? {
+									ref: audio,
+									onLoadedMetadata: () =>
+										setDuration(
+											Number.isFinite(audio.current.duration)
+												? audio.current.duration
+												: 0,
+										),
+									onTimeUpdate: (e) => {
+										const a = e.currentTarget;
+										if (!a.currentSrc || a.ended || a.error) return;
+										listening.progress(a);
+										setElapsed(a.currentTime);
+										if (
+											playing &&
+											!sleep.end &&
+											sound.settings.fade &&
+											!a.paused &&
+											!a.seeking &&
+											remaining(a) <= sound.settings.fade
+										) {
+											const target = advance(playback, 1, true, repeat);
+											if (
+												target &&
+												remaining(a) <= transition(target) &&
+												remaining(a) > 0
+											)
+												playQueue(target);
+										}
+									},
+									onSeeking: () => {
+										listening.stats.current.last = null;
+									},
+									onPause: () => window.sawnic.playback(null),
+									onSeeked: (e) => {
+										listening.stats.current.last = e.currentTarget.currentTime;
+										publishTrack();
+									},
+									onPlaying: (e) => {
+										sound.playing();
+										listening.begin(e.currentTarget);
+										publishTrack();
+										rememberAlbums((old) =>
+											old[0] === current.remote
+												? old
+												: [
+														current.remote,
+														...old.filter((id) => id !== current.remote),
+													].slice(0, 100),
+										);
+										setHistory((h) =>
+											h[0] === current.id
+												? h
+												: [
+														current.id,
+														...h.filter((i) => i !== current.id),
+													].slice(0, 100),
+										);
+									},
+									onEnded: (e) => {
+										listening.progress(e.currentTarget);
+										window.sawnic.playback(null);
+										if (sleep.end) {
+											sleep.pause();
+											listening.reset();
+											e.currentTarget.currentTime = 0;
+											setElapsed(0);
+										} else next(1, true);
+									},
+									onError: playbackError,
+								}
+							: {})}
+					/>
+				))}
 				<aside className="rail">
-					<button
-						aria-label="Sawnic"
-						className="brand"
-						onClick={() => go("home")}
-					>
-						<Brand />
-					</button>
+					<div className="railHead">
+						<button
+							aria-label="Sawnic"
+							className="brand"
+							onClick={() => go("home")}
+						>
+							<Brand />
+						</button>
+						{historyControls}
+					</div>
 					<nav>
 						{nav
 							.filter(([p]) => !hidden.includes(p))
@@ -1436,27 +2009,14 @@ function App({ data: initialData, account, logout, setAccount }) {
 							size={19}
 							onClick={() => setCompact(!compact)}
 						/>
-						<Icon
-							cls="prev"
-							icon={ChevronLeft}
-							label={ui.back}
-							disabled={!pos && !query}
-							onClick={() => move(-1)}
-						/>
-						<Icon
-							cls="forward"
-							icon={ChevronRight}
-							label={ui.forward}
-							disabled={pos === trail.length - 1 || !!query}
-							onClick={() => move(1)}
-						/>
+						{historyControls}
 					</div>
 					<label className="search">
 						<Search size={19} />
 						<input
 							ref={input}
 							value={query}
-							placeholder={ui.placeholder}
+							placeholder={shortSearch ? ui.search : ui.placeholder}
 							aria-label={ui.search}
 							onFocus={close}
 							onChange={(e) => {
@@ -1506,7 +2066,11 @@ function App({ data: initialData, account, logout, setAccount }) {
 				{panel && sidePanel()}
 				<footer>
 					<div className="footLeft row">
-						<button className="row current" onClick={() => togglePanel("now")}>
+						<button
+							className="row current"
+							onContextMenu={(e) => options(e, current.id)}
+							onClick={() => togglePanel("now")}
+						>
 							<Cover n={current.art} />
 							<span className="meta">
 								<strong>{current.name}</strong>
@@ -1514,6 +2078,26 @@ function App({ data: initialData, account, logout, setAccount }) {
 							</span>
 						</button>
 						{heart(current.id)}
+						<button
+							type="button"
+							className={
+								"timerButton" +
+								(sleep.active || panel === "sleep" ? " accent" : "")
+							}
+							aria-expanded={panel === "sleep"}
+							aria-label={ui.sleepTimer}
+							title={ui.sleepTimer + (sleep.active ? " · " + countdown : "")}
+							onClick={() => togglePanel("sleep")}
+						>
+							{sleep.active ? (
+								<>
+									<Moon size={16} />
+									<span>{sleep.left == null ? "–:––" : countdown}</span>
+								</>
+							) : (
+								<Ellipsis size={19} />
+							)}
+						</button>
 					</div>
 					<div className="middle">
 						<div className="row controls">{controls()}</div>
@@ -1577,10 +2161,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 								icon={volume ? Volume2 : VolumeX}
 								size={19}
 								label={volume ? ui.mute : ui.unmute}
-								onClick={() => {
-									if (volume) lastVolume.current = volume;
-									setVolume(volume ? 0 : lastVolume.current);
-								}}
+								onClick={() => setMuted(!muted)}
 							/>
 							<input
 								type="range"
@@ -1606,27 +2187,60 @@ function App({ data: initialData, account, logout, setAccount }) {
 							<Play />
 							{ui.play}
 						</button>
+						<button onClick={() => startRadio(menu.id)}>
+							<Radio size={18} />
+							{ui.startRadio}
+						</button>
 						<button onClick={() => toggleFav(menu.id)}>
 							<Heart />
 							{fav.includes(menu.id) ? ui.removeFavorite : ui.favorite}
 						</button>
 						<button
 							onClick={() => {
-								setQueue([
-									...queue.slice(0, index + 1),
-									menu.id,
-									...queue.slice(index + 1),
-								]);
+								setPlayback(enqueueNext(playback, menu.id));
 								notify(ui.nextAdded);
 							}}
 						>
 							<ListMusic />
 							{ui.playNext}
 						</button>
+						<button disabled={sharing} onClick={() => copyLink(menu.id)}>
+							<Link2 />
+							<span>
+								{ui.copyLink}
+								<small>{ui.shareScope}</small>
+							</span>
+						</button>
+						<button
+							disabled={pendingFiles.has(all[menu.id].remote)}
+							onClick={() => files.toggle(library[menu.id])}
+						>
+							{downloads.has(all[menu.id].remote) ? (
+								<CircleCheck />
+							) : (
+								<Download />
+							)}
+							{pendingFiles.has(all[menu.id].remote)
+								? ui.downloading
+								: downloads.has(all[menu.id].remote)
+									? ui.removeDownload
+									: ui.download}
+						</button>
 						<button onClick={() => toggleList(menu.id)}>
 							<ListPlus />
 							{ui.add}
 						</button>
+						{list?.key && !list.readonly && menu.row != null && (
+							<button
+								disabled={editing}
+								onClick={() =>
+									changeList("remove", list, menu.id, null, menu.row)
+								}
+							>
+								<Trash2 />
+								{ui.removeFromList}
+							</button>
+						)}
 						{
 							<button onClick={() => go("album/" + menu.id)}>
 								<Disc3 />

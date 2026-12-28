@@ -1,0 +1,7 @@
+{
+  "uuid": "sawnic-controls@sawnic",
+  "name": "Sawnic playback controls",
+  "url": "https://github.com/shkregal/sawnic",
+  "description": "Show previous, play or pause and next in the Sawnic window preview of Cinnamon's grouped window list.",
+  "cinnamon-version": ["6.6"]
+}

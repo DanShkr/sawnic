@@ -13,7 +13,7 @@ import {
 	socketPaths,
 	activity,
 } from "./discord.mjs";
-import { startupManager } from "./startup.mjs";
+import { startupManager, startupMode } from "./startup.mjs";
 
 test("XDG startup writes a quoted command and removes it when disabled", (t) => {
 	const dir = mkdtempSync(join(tmpdir(), "sawn-login-"));
@@ -36,6 +36,29 @@ test("XDG startup writes a quoted command and removes it when disabled", (t) => 
 	);
 	manager.set(false);
 	assert.equal(manager.enabled(), false);
+});
+test("AppImage startup uses the original file instead of the temporary mount", (t) => {
+	const dir = mkdtempSync(join(tmpdir(), "sawn-image-"));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const manager = startupManager(
+		{ isPackaged: true },
+		{
+			platform: "linux",
+			env: {
+				XDG_CONFIG_HOME: dir,
+				APPIMAGE: "/home/example/My Apps/Sawnic.AppImage",
+			},
+			execPath: "/tmp/.mount_random/sawnic",
+		},
+	);
+	manager.set(true);
+	const entry = readFileSync(join(dir, "autostart", "sawnic.desktop"), "utf8");
+	assert.ok(
+		entry.includes(
+			'Exec="/home/example/My Apps/Sawnic.AppImage" "--class=sawnic" "--autostart"',
+		),
+	);
+	assert.ok(!entry.includes(".mount_"));
 });
 test("Packaged Windows startup registers the current executable", () => {
 	let registration;
@@ -144,3 +167,18 @@ test(
 		assert.equal(rpc.status, "off");
 	},
 );
+
+test("Only a login launch can start hidden and it always has a way back", () => {
+	const prefs = { startMinimized: true, closeToTray: true };
+	assert.equal(startupMode(false, prefs, true), "show");
+	assert.equal(
+		startupMode(true, { ...prefs, startMinimized: false }, true),
+		"show",
+	);
+	assert.equal(startupMode(true, prefs, true), "tray");
+	assert.equal(startupMode(true, prefs, false), "minimize");
+	assert.equal(
+		startupMode(true, { ...prefs, closeToTray: false }, true),
+		"minimize",
+	);
+});
