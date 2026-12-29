@@ -127,6 +127,23 @@ const presets = [
 	["onRepeat", "onRepeatDesc", "#99631f"],
 	["fresh", "freshDesc", "#284786"],
 ];
+// Retain the best 35 artists and, for smaller collections, the best
+// 35 tracks overall. Equal scores keep their original library order.
+function addCandidate(best, id, score, artist) {
+	if (best.length === 35 && score <= best[34].score) return;
+	if (artist !== undefined) {
+		const old = best.findIndex((entry) => entry.artist === artist);
+		if (old !== -1) {
+			if (best[old].score >= score) return;
+			best.splice(old, 1);
+		}
+	}
+	let pos = best.length;
+	while (pos && best[pos - 1].score < score) pos--;
+	best.splice(pos, 0, { id, score, artist });
+	if (best.length > 35) best.pop();
+}
+
 export function makeMix(data, kind, fav, history) {
 	const { library, ids, top, newest } = data;
 	const liked = new Set(fav),
@@ -150,30 +167,25 @@ export function makeMix(data, kind, fav, history) {
 	if (kind === 2) choices = top.slice(0, 50);
 	else if (kind === 3) choices = newest.slice(0, 35);
 	else {
-		const ranked = ids
-			.filter(
-				(i) =>
-					kind !== 1 ||
-					(!liked.has(i) &&
-						!seen.has(i) &&
-						!library[i].plays &&
-						!library[i].played),
-			)
-			.map((i) => {
-				const t = library[i];
-				const score =
-					Math.random() * 13 +
-					Math.min(5, genres.get(t.genre) || 0) +
-					Math.min(7, (artists.get(t.artistKey) || 0) * 2) +
-					(liked.has(i) ? 4 : 0) -
-					(seen.has(i) ? 5 : 0);
-				return { i, score };
-			})
-			.sort((a, b) => b.score - a.score)
-			.map((x) => x.i);
-		choices = [
-			...new Set([...unique(ranked, (i) => library[i].artistKey), ...ranked]),
-		].slice(0, 35);
+		const distinct = [],
+			fallback = [];
+		for (const i of ids) {
+			const t = library[i];
+			if (kind === 1 && (liked.has(i) || seen.has(i) || t.plays || t.played))
+				continue;
+			const score =
+				Math.random() * 13 +
+				Math.min(5, genres.get(t.genre) || 0) +
+				Math.min(7, (artists.get(t.artistKey) || 0) * 2) +
+				(liked.has(i) ? 4 : 0) -
+				(seen.has(i) ? 5 : 0);
+			addCandidate(distinct, i, score, t.artistKey);
+			if (distinct.length < 35) addCandidate(fallback, i, score);
+		}
+		choices = [...new Set([...distinct, ...fallback].map((t) => t.id))].slice(
+			0,
+			35,
+		);
 	}
 	if (!choices.length) return null;
 	let [nameKey, descKey, tone] = presets[kind];

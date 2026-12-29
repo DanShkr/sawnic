@@ -18,6 +18,10 @@ public final class MainActivity extends Activity {
     private static final String ORIGIN="https://sawnic.invalid/";
     private WebView web;
     private Future<Object> initialLibrary;
+    private static final ExecutorService updateRequests=Executors.newSingleThreadExecutor();
+    private AppUpdate.Release offered;
+    private static final int INSTALL_ACCESS=531;
+    private int waitingInstall=-1;
     private static final ExecutorService syncRequests=Executors.newSingleThreadExecutor();
     private static final ExecutorService requests=Executors.newSingleThreadExecutor();
     private static final ExecutorService lyricRequests=Executors.newSingleThreadExecutor();
@@ -93,6 +97,27 @@ public final class MainActivity extends Activity {
     @Override protected void onResume(){super.onResume();web.onResume();handler.post(tick);}
     @Override protected void onPause(){handler.removeCallbacks(tick);web.onPause();super.onPause();}
     @Override protected void onDestroy(){web.destroy();web=null;super.onDestroy();}
+    private void installUpdate(int seq,boolean request){
+        if(isDestroyed()||isFinishing())return;
+        try{
+            if(getPackageManager().canRequestPackageInstalls()){
+                AppUpdate.install(this);
+                reply(seq,"",null);
+            }else if(request){
+                waitingInstall=seq;
+                startActivityForResult(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:"+getPackageName())),INSTALL_ACCESS);
+            }else reply(seq,"installPermission",null);
+        }catch(Exception e){waitingInstall=-1;reply(seq,"installError",null);}
+    }
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==INSTALL_ACCESS && waitingInstall!=-1){
+            int seq=waitingInstall;
+            waitingInstall=-1;
+            installUpdate(seq,false);
+        }
+    }
     @Override public void onBackPressed(){
         web.evaluateJavascript("window.goBack && window.goBack()",v->{if(!"true".equals(v))moveTaskToBack(true);});
     }
@@ -103,6 +128,49 @@ public final class MainActivity extends Activity {
     private final class Bridge {
         @JavascriptInterface public void send(int seq,String action,String body){
             Library lib=Library.active;
+            if("clearCache".equals(action)){
+                runOnUiThread(()->{
+                    if(lib==null||lib!=Library.active||isFinishing()||isDestroyed())return;
+                    boolean ru=false;
+                    try{ru="ru".equals(new JSONObject(body).getString("lang"));}catch(Exception ignored){}
+                    new AlertDialog.Builder(MainActivity.this)
+                        .setTitle(ru?"Очистить кэш и перезапустить?":"Clear cache and restart?")
+                        .setMessage(ru?"Каталог и обложки загрузятся заново. Вход, настройки и скачанные треки сохранятся.":
+                            "The library and artwork will reload. Your sign-in, settings and downloaded tracks will stay on this device.")
+                        .setNegativeButton(ru?"Отмена":"Cancel",(dialog,which)->reply(seq,"",null))
+                        .setOnCancelListener(dialog->reply(seq,"",null))
+                        .setPositiveButton(ru?"Очистить":"Clear cache",(dialog,which)->requests.execute(()->{
+                            try{
+                                if(lib!=Library.active)throw new IOException();
+                                lib.clearCache();
+                                runOnUiThread(()->{
+                                    if(web==null||lib!=Library.active)return;
+                                    cache.evictAll();
+                                    web.clearCache(true);
+                                    recreate();
+                                });
+                            }catch(Exception e){reply(seq,"storage",null);}
+                        })).show();
+                });
+                return;
+            }
+            if("checkUpdates".equals(action)||"installUpdate".equals(action)){
+                updateRequests.execute(()->{
+                    try{
+                        if("checkUpdates".equals(action)){
+                            offered=AppUpdate.latest();
+                            JSONArray list=new JSONArray();
+                            if(offered!=null)list.put(new JSONObject().put("tag_name",offered.tag));
+                            reply(seq,"",list);
+                        }else{
+                            if(offered==null||!offered.tag.equals(new JSONObject(body).getString("tag")))throw new IOException();
+                            offered.download(MainActivity.this);
+                            runOnUiThread(()->installUpdate(seq,true));
+                        }
+                    }catch(Exception e){reply(seq,"installError",null);}
+                });
+                return;
+            }
             if("output".equals(action)||"queueIds".equals(action)||"playAt".equals(action)){
                 runOnUiThread(()->{
                     Playback p=Playback.instance;

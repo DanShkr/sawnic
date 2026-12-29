@@ -1,6 +1,6 @@
 import { accents, themes } from "../src/appearance.js";
 import { useState } from "react";
-import { version } from "../package.json";
+import { UpdateSettings } from "./Updates";
 import { bands, presets } from "../src/sound.js";
 import { pitchShift, shiftSpeed } from "../src/playback.js";
 
@@ -113,6 +113,7 @@ export function SpeedPanel({ now, ui, quantity, change }) {
 }
 
 export function Settings({
+	updates,
 	ui,
 	account,
 	change,
@@ -188,8 +189,8 @@ export function Settings({
 						change={files.enable}
 					/>
 					{toggle("reportStats", ui.statsHint)}
+					<UpdateSettings state={updates} Switch={Switch} />
 					{children}
-					<small className="appVersion">Sawnic {version}</small>
 				</>
 			)}
 			{tab === "sound" && (

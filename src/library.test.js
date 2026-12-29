@@ -68,3 +68,30 @@ test("Handle a small library without history or cover art", () => {
 	assert.equal(makeMix(d, 2, [], []), null);
 	assert.equal(d.library[0].url, "sawnic://stream/?id=a%2Fb");
 });
+
+test("Large mixes keep the highest scoring track per artist before filling remaining slots", (t) => {
+	for (const n of [1, 10, 35, 40, 100]) {
+		const rows = Array.from({ length: 420 }, (_, i) => ({
+			remote: String(i),
+			artistKey: String(i % n),
+			albumKey: String(i),
+		}));
+		const db = catalog({ tracks: rows });
+		const scores = rows.map((_, i) => ((i * 43) % 79) / 80);
+		let index = 0;
+		const mock = t.mock.method(Math, "random", () => scores[index++]);
+		const result = makeMix(db, 0, [], []);
+		mock.mock.restore();
+		const ranked = db.ids.slice().sort((a, b) => scores[b] - scores[a]);
+		const artists = new Set();
+		const first = ranked.filter((i) => {
+			if (artists.has(i % n)) return false;
+			artists.add(i % n);
+			return true;
+		});
+		assert.deepEqual(
+			result.ids,
+			[...new Set([...first, ...ranked])].slice(0, 35),
+		);
+	}
+});

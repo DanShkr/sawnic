@@ -248,7 +248,17 @@ final class Library {
         return next;
     }
 
-    JSONObject library(boolean restoring)throws Exception{
+    synchronized void clearCache()throws IOException{
+        Files.deleteIfExists(cache.file.toPath());
+        File[] covers=folder.listFiles((d,name)->name.matches("[a-f0-9]{64}[.]cover"));
+        if(covers!=null)for(File f:covers)Files.deleteIfExists(f.toPath());
+        catalog=Collections.emptyMap();
+        metadata=new JSONObject();
+        revision=null;
+        savedAt=0;
+    }
+
+    synchronized JSONObject library(boolean restoring)throws Exception{
         if(restoring){
             if(!catalog.isEmpty())return view(false).put("cached",true);
             Map<String,JSONObject> saved=new LinkedHashMap<>();
@@ -268,7 +278,7 @@ final class Library {
         }
     }
 
-    JSONObject refresh(boolean force)throws Exception{
+    synchronized JSONObject refresh(boolean force)throws Exception{
         String stamp=revision();
         if(stamp==null && !catalog.isEmpty())return null;
         long now=System.currentTimeMillis();

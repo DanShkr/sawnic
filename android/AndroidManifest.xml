@@ -5,6 +5,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <application android:label="Sawnic" android:icon="@mipmap/launcher" android:roundIcon="@mipmap/launcher" android:allowBackup="false"
         android:theme="@style/AppTheme" android:networkSecurityConfig="@xml/network">
         <activity android:name=".MainActivity" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize"
@@ -14,6 +15,8 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <provider android:name=".AppUpdate" android:authorities="space.sawn.sawnic.update"
+            android:exported="false" android:grantUriPermissions="true"/>
         <service android:name=".Playback" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
     </application>
 </manifest>

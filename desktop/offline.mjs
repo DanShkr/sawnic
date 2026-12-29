@@ -67,6 +67,12 @@ export class Downloads {
 			.catch(() => {}); // A full disk must not prevent playback.
 		await this.cacheJob;
 	}
+	async clearCache() {
+		this.cacheEnabled = false;
+		await this.cacheJob;
+		// Audio and download metadata live alongside the catalog.
+		await rm(this.cacheFile, { force: true });
+	}
 	async library(refresh = false, progress) {
 		let data;
 		try {

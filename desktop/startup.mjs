@@ -38,7 +38,10 @@ export function startupManager(
 		'"';
 	// AppImage mounts the executable in a different temporary directory on every launch.
 	const launcher = app.isPackaged && env.APPIMAGE ? env.APPIMAGE : execPath;
-	const exec = [launcher, "--class=sawnic", ...args].map(quote).join(" ");
+	const command = [launcher, "--class=sawnic", ...args];
+	if (app.isPackaged && env.APPIMAGE && env.APPIMAGE_EXTRACT_AND_RUN === "1")
+		command.unshift("/usr/bin/env", "APPIMAGE_EXTRACT_AND_RUN=1");
+	const exec = command.map(quote).join(" ");
 	return {
 		enabled() {
 			try {

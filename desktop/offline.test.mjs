@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
-import { mkdtemp, rm } from "node:fs/promises";
+import { access, mkdtemp, rm } from "node:fs/promises";
 import path from "node:path";
 import { Downloads } from "./offline.mjs";
 test("Downloads survive a restart and honor ranges, isolation and removal", async (t) => {
@@ -41,4 +41,34 @@ test("Downloads survive a restart and honor ranges, isolation and removal", asyn
 	assert.equal(other.available.size, 0);
 	await store.change(track.remote, false);
 	await assert.rejects(store.library(), /offline/);
+});
+
+test("Clearing an in-flight catalog write preserves offline audio and the download index", async (t) => {
+	const root = await mkdtemp(path.join(tmpdir(), "sawnic-clear-"));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	const client = {
+		account: { user: "demo", server: "https://example.test" },
+		load: async () => ({ tracks: [{ remote: "song", name: "Offline" }] }),
+		catalogTime: Date.now(),
+		media: async () => new Response("audio"),
+	};
+	const store = new Downloads(root, client, true);
+	await store.open();
+	await store.library();
+	await store.change("song", true);
+	await access(store.cacheFile);
+	await Promise.all([store.remember(true), store.clearCache()]);
+	await assert.rejects(access(store.cacheFile), { code: "ENOENT" });
+	client.load = async () => {
+		throw Error("offline");
+	};
+	const restored = new Downloads(root, client, true);
+	await restored.open();
+	assert.equal((await restored.library()).tracks[0].remote, "song");
+	assert.equal(
+		await (
+			await restored.media(new Request("sawnic://stream/?id=song"))
+		).text(),
+		"audio",
+	);
 });

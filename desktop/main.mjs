@@ -141,9 +141,23 @@ async function start() {
 		installer.offer(result.tag);
 		return result;
 	});
+	handle("install-update", (tag) => installer.install(tag));
 	handle("open-release", updates.open);
 	handle("app-version", () => app.getVersion());
-	const integration = desktopIntegration(win, handle, icon);
+	const integration = desktopIntegration(win, handle, icon, async () => {
+		await session.defaultSession.clearCache();
+		await downloads?.clearCache();
+		// Keep an in-memory login alive if the user did not save it to disk.
+		if (!remembered && client) {
+			win.reload();
+			return;
+		}
+		const args = process.argv.slice(1).filter((arg) => arg !== "--autostart");
+		if (app.isPackaged && process.platform === "linux" && process.env.APPIMAGE)
+			app.relaunch({ execPath: process.env.APPIMAGE, args });
+		else app.relaunch({ args });
+		app.quit();
+	});
 	async function saveAccount(account, enabled) {
 		try {
 			if (enabled) {

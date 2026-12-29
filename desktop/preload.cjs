@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld("sawnic", {
 	},
 	appVersion: () => ipcRenderer.invoke("app-version"),
 	checkUpdates: () => ipcRenderer.invoke("check-updates"),
+	installUpdate: (tag) => ipcRenderer.invoke("install-update", tag),
 	openRelease: () => ipcRenderer.invoke("open-release"),
 	transportState: (value) => ipcRenderer.invoke("transport-state", value),
 	transportAction: (callback) => {

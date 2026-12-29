@@ -1,5 +1,5 @@
 import { desktopControls } from "./controls.mjs";
-import { app, Tray, Menu, nativeImage, shell } from "electron";
+import { app, dialog, Tray, Menu, nativeImage, shell } from "electron";
 import { readFileSync, writeFileSync, renameSync } from "node:fs";
 import path from "node:path";
 import { startupManager, startupMode } from "./startup.mjs";
@@ -24,7 +24,7 @@ function readPreferences(file) {
 	}
 }
 
-export function desktopIntegration(win, handle, icon) {
+export function desktopIntegration(win, handle, icon, clearCache) {
 	const file = path.join(app.getPath("userData"), "desktop.json");
 	const startup = startupManager(app);
 	const controls = desktopControls(win, handle, nativeImage, trayMenu);
@@ -42,6 +42,41 @@ export function desktopIntegration(win, handle, icon) {
 		win.show();
 		win.focus();
 	};
+	let clearing = false;
+	async function clearAndRestart() {
+		if (clearing) return;
+		clearing = true;
+		try {
+			const ru = language === "ru";
+			const label = ru
+				? "Очистить кэш и перезапустить"
+				: "Clear cache and restart";
+			const { response } = await dialog.showMessageBox({
+				type: "question",
+				title: "Sawnic",
+				message: label + "?",
+				detail: ru
+					? "Каталог и обложки загрузятся заново. Вход, настройки и скачанные треки сохранятся."
+					: "The library and artwork will reload. Your sign-in, settings and downloaded tracks will stay on this device.",
+				buttons: [ru ? "Отмена" : "Cancel", label],
+				defaultId: 0,
+				cancelId: 0,
+			});
+			if (response === 1) {
+				show();
+				await clearCache();
+			}
+		} catch {
+			dialog.showErrorBox(
+				"Sawnic",
+				language === "ru"
+					? "Не удалось очистить кэш."
+					: "Could not clear the cache.",
+			);
+		} finally {
+			clearing = false;
+		}
+	}
 	function trayMenu() {
 		if (!tray || tray.isDestroyed()) return;
 		const ru = language === "ru";
@@ -49,6 +84,12 @@ export function desktopIntegration(win, handle, icon) {
 			Menu.buildFromTemplate([
 				...controls.trayItems(),
 				{ label: ru ? "Открыть Sawnic" : "Open Sawnic", click: show },
+				{
+					label: ru
+						? "Очистить кэш и перезапустить"
+						: "Clear cache and restart",
+					click: clearAndRestart,
+				},
 				{ type: "separator" },
 				{ label: ru ? "Выйти" : "Quit", click: () => app.quit() },
 			]),

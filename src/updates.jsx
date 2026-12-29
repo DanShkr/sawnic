@@ -1,21 +1,25 @@
-import {
-	createContext,
-	useCallback,
-	useContext,
-	useEffect,
-	useRef,
-	useState,
-} from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { ArrowUpCircle, ExternalLink, RefreshCw, X } from "lucide-react";
 import { useLocale } from "./locale";
 import { usePreference } from "./usePreference";
 
+import { useReleaseCheck } from "./useReleaseCheck";
+
 const Updates = createContext(null);
-const interval = 12 * 60 * 60 * 1000;
 
 export function UpdatesProvider({ children }) {
 	const { ui, format } = useLocale();
-	const [automatic, setAutomatic] = usePreference("automaticUpdates", true);
+	const {
+		automatic,
+		setAutomatic,
+		dismissed,
+		dismiss,
+		result,
+		check,
+		checking,
+		error,
+		setError,
+	} = useReleaseCheck(window.sawnic.checkUpdates);
 	const [install, setInstall] = usePreference("autoInstall", false);
 	const [installer, setInstaller] = useState({
 		supported: false,
@@ -39,61 +43,25 @@ export function UpdatesProvider({ children }) {
 			stop();
 		};
 	}, [automatic, install]);
-	const [dismissed, dismiss] = usePreference("dismissedRelease", "");
 	const [version, setVersion] = useState("");
-	const [result, setResult] = useState({});
-	const [checking, setChecking] = useState(false);
-	const [error, setError] = useState("");
-	const busy = useRef(false);
-	const lastAttempt = useRef(0);
-
-	const check = useCallback(
-		async (manual = false) => {
-			if (busy.current || (!manual && Date.now() - lastAttempt.current < 60000))
-				return;
-			lastAttempt.current = Date.now();
-			busy.current = true;
-			setChecking(true);
-			setError("");
-			try {
-				const next = await window.sawnic.checkUpdates();
-				setResult(next);
-				if (manual && next.tag) dismiss(next.tag);
-			} catch {
-				lastAttempt.current = 0;
-				setError("updateFailed");
-			} finally {
-				busy.current = false;
-				setChecking(false);
-			}
-		},
-		[dismiss],
-	);
-
 	useEffect(() => {
 		window.sawnic
 			.appVersion()
 			.then(setVersion)
 			.catch(() => setError("updateFailed"));
 	}, []);
-	useEffect(() => {
-		if (!automatic) return;
-		const startup = setTimeout(() => check(), 5000);
-		const repeat = setInterval(() => check(), interval);
-		function online() {
-			if (Date.now() - lastAttempt.current >= interval) check();
-		}
-		window.addEventListener("online", online);
-		return () => {
-			clearTimeout(startup);
-			clearInterval(repeat);
-			window.removeEventListener("online", online);
-		};
-	}, [automatic, check]);
 
 	const tag = result.tag;
 	const available =
 		tag && format("updateAvailable", { version: tag.replace(/^v/, "") });
+	async function updateNow() {
+		setError("");
+		try {
+			await window.sawnic.installUpdate(tag);
+		} catch {
+			setError("installError");
+		}
+	}
 	async function open() {
 		try {
 			await window.sawnic.openRelease();
@@ -115,6 +83,7 @@ export function UpdatesProvider({ children }) {
 				available,
 				checking,
 				check,
+				updateNow,
 				open,
 				error,
 				status: result.status,
@@ -126,13 +95,15 @@ export function UpdatesProvider({ children }) {
 					<ArrowUpCircle size={23} aria-hidden="true" />
 					<div>
 						<strong>{available}</strong>
-						{installer.state !== "idle" && (
-							<small>{ui["install_" + installer.state]}</small>
-						)}
-						<button className="releaseLink" onClick={open}>
-							{ui.viewRelease} <ExternalLink size={14} />
-						</button>
-						{error === "releaseFailed" && <small>{ui[error]}</small>}
+						<div className="updateActions">
+							<UpdateAction />
+							{installer.supported && installer.state !== "downloading" && (
+								<button className="releaseLink" onClick={() => dismiss(tag)}>
+									{ui.updateLater}
+								</button>
+							)}
+						</div>
+						{error && <small>{ui[error]}</small>}
 					</div>
 					<button
 						className="icon"
@@ -144,6 +115,37 @@ export function UpdatesProvider({ children }) {
 				</aside>
 			)}
 		</Updates.Provider>
+	);
+}
+
+function UpdateAction() {
+	const { ui } = useLocale();
+	const { updateNow, installer, open, checking } = useContext(Updates);
+	const { supported, state } = installer;
+	return (
+		<>
+			{supported && (
+				<>
+					<small>
+						{state === "idle" ? ui.installDesktop : ui["install_" + state]}
+					</small>
+					{state !== "downloading" && (
+						<button
+							className="updateNow"
+							onClick={updateNow}
+							disabled={checking}
+						>
+							{state === "ready" ? ui.installRestart : ui.updateNow}
+						</button>
+					)}
+				</>
+			)}
+			{(!supported || state === "failed") && (
+				<button className="releaseLink" onClick={open}>
+					{ui.viewRelease} <ExternalLink size={14} />
+				</button>
+			)}
+		</>
 	);
 }
 
@@ -165,7 +167,6 @@ export function UpdateSettings({ Toggle }) {
 		available,
 		checking,
 		check,
-		open,
 		error,
 		status,
 	} = useContext(Updates);
@@ -186,18 +187,14 @@ export function UpdateSettings({ Toggle }) {
 				<button
 					className="releaseLink"
 					onClick={() => check(true)}
-					disabled={checking}
+					disabled={checking || installer.state === "downloading"}
 				>
 					<RefreshCw size={14} className={checking ? "spin" : ""} />
 					{ui.checkUpdates}
 				</button>
 			</div>
 			{message && <small role="status">{message}</small>}
-			{available && (
-				<button className="releaseLink" onClick={open}>
-					{ui.viewRelease} <ExternalLink size={14} />
-				</button>
-			)}
+			{available && <UpdateAction />}
 			<Toggle
 				label={ui.autoCheck}
 				description={ui.autoCheckHint}

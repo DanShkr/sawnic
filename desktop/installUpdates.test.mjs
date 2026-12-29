@@ -14,7 +14,11 @@ test("install on quit requires consent, a matching version and a checksummed rel
 		isUpdateAvailable: true,
 		updateInfo: { version: "0.4.3", files: [file] },
 	});
-	updater.downloadUpdate = async () => downloads++;
+	updater.downloadUpdate = async () => {
+		// electron-updater registers its on-quit hook when the download finishes.
+		assert.equal(updater.autoInstallOnAppQuit, true);
+		downloads++;
+	};
 	const states = [];
 	const installer = installationManager(updater, (s) => states.push(s));
 	await installer.offer("v0.4.4");
@@ -34,4 +38,42 @@ test("install on quit requires consent, a matching version and a checksummed rel
 	await installer.offer("v0.4.3");
 	assert.equal(downloads, 1);
 	assert.equal(states.at(-1), "failed");
+});
+
+test("One-click installation is limited to the offered version and does not change automatic installation", async () => {
+	const updater = new EventEmitter();
+	const events = [];
+	const states = [];
+	updater.checkForUpdates = async () => ({
+		isUpdateAvailable: true,
+		updateInfo: {
+			version: "0.5.4",
+			files: [
+				{
+					url: "Sawnic-0.5.4-amd64.deb",
+					sha512: Buffer.alloc(64).toString("base64"),
+				},
+			],
+		},
+	});
+	updater.downloadUpdate = async () => events.push("download");
+	updater.quitAndInstall = (silent, restart) => events.push([silent, restart]);
+	const installer = installationManager(updater, (state) => states.push(state));
+	await assert.rejects(installer.install("v0.5.4"));
+	await installer.offer("v0.5.4");
+	await assert.rejects(installer.install("v0.5.3"));
+	assert.deepEqual(events, []);
+	await Promise.all([installer.install("v0.5.4"), installer.install("v0.5.4")]);
+	assert.deepEqual(events, ["download", [false, true]]);
+	assert.equal(updater.autoInstallOnAppQuit, false);
+});
+
+test("An invalid or changed offer can never restart the app", async () => {
+	const updater = new EventEmitter();
+	updater.checkForUpdates = async () => ({ isUpdateAvailable: false });
+	updater.quitAndInstall = () => assert.fail("unexpected installation");
+	const installer = installationManager(updater, () => {});
+	await installer.offer("v0.5.4");
+	await assert.rejects(installer.install("v0.5.4"));
+	await assert.rejects(installationManager(null, () => {}).install("v0.5.4"));
 });

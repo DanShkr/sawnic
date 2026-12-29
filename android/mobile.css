@@ -177,11 +177,10 @@ main::-webkit-scrollbar,
 	position: relative;
 	isolation: isolate;
 	margin: 0 0 17px;
-	border-radius: 18px;
-	overflow: hidden;
 }
 .mixRail {
 	display: flex;
+	gap: 12px;
 	overflow-x: auto;
 	scroll-snap-type: x mandatory;
 	overscroll-behavior-x: contain;
@@ -191,6 +190,7 @@ main::-webkit-scrollbar,
 	display: none;
 }
 .hero {
+	border-radius: 18px;
 	flex: 0 0 100%;
 	min-width: 0;
 	scroll-snap-align: start;
@@ -984,16 +984,69 @@ main > h2 {
 		visibility: visible;
 	}
 }
-.appVersion {
-	display: block;
-	padding: 14px 0 6px;
-	text-align: center;
-	font-size: 12px;
-	line-height: 1.5;
-	letter-spacing: 0.02em;
+.mobileUpdates {
+	border-block: 1px solid var(--line);
+	padding: 18px 0;
+	margin: 14px 0;
+}
+.mobileSettings .mobileUpdates h2 {
+	margin: 0;
+}
+.mobileUpdates small,
+.mobileUpdateNotice small {
 	color: var(--muted);
-	font-variant-numeric: tabular-nums;
-	user-select: text;
+	display: block;
+	line-height: 1.4;
+}
+.mobileUpdates .checkRelease {
+	min-height: 44px;
+	gap: 9px;
+	width: 100%;
+	border-radius: 12px;
+	background: var(--card);
+	font-weight: 600;
+}
+.mobileUpdates [role="status"],
+.mobileUpdates .primary {
+	margin-top: 12px;
+}
+.mobileUpdateNotice {
+	position: fixed;
+	z-index: 7;
+	inset: auto var(--pad) 78px;
+	margin-inline: auto;
+	max-width: 430px;
+	padding: 18px;
+	border: 1px solid var(--line);
+	background: var(--card);
+	box-shadow: 0 10px 40px #0005;
+	border-radius: 20px;
+}
+.mini ~ .mobileUpdateNotice {
+	bottom: 144px;
+}
+.mobileUpdateNotice strong,
+.mobileUpdateNotice > div {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+.mobileUpdateNotice svg {
+	color: var(--accent);
+	flex: none;
+}
+.mobileUpdateNotice small {
+	margin: 8px 0 14px;
+}
+.mobileUpdateNotice > div {
+	justify-content: flex-end;
+}
+.mobileUpdateNotice button {
+	min-height: 44px;
+	padding: 8px 17px;
+}
+.mobileUpdateNotice .primary {
+	overflow-wrap: anywhere;
 }
 .mobileSettings h2 {
 	margin: 20px 0 7px;
@@ -1361,4 +1414,23 @@ main > h2 {
 		animation: none !important;
 		scroll-behavior: auto !important;
 	}
+}
+
+.mobileSettings .signOut {
+	width: 100%;
+	min-height: 46px;
+	gap: 9px;
+	margin: 16px 0 0;
+	border-radius: 12px;
+	color: #ff777a;
+	background: #ff636312;
+	font-weight: 600;
+}
+[data-theme="light"] .signOut {
+	color: #b12231;
+}
+
+.mobileSettings .link strong {
+	white-space: normal;
+	overflow-wrap: anywhere;
 }

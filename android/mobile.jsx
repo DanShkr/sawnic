@@ -1,3 +1,4 @@
+import { useMobileUpdate, UpdateNotice, mobileRelease } from "./Updates";
 import { shouldRestartTrack } from "../src/playback.js";
 import { Transition } from "../src/Transition";
 import { palette } from "../src/appearance.js";
@@ -35,6 +36,7 @@ import {
 	Users,
 	Music2,
 	LogOut,
+	Trash2,
 	Gauge,
 	Moon,
 	LoaderCircle,
@@ -94,6 +96,7 @@ const words = {
 		hint: "Applies when the next stream starts. Downloads use up to 320 kbps.",
 		offline: "Offline",
 		refresh: "Refresh library",
+		clear: "Clear cache and restart",
 		more: "More",
 		album: "Album",
 		moreBy: "More by",
@@ -117,6 +120,7 @@ const words = {
 		hint: "Применяется со следующего трека. Для загрузок — до 320 кбит/с.",
 		offline: "Без сети",
 		refresh: "Обновить библиотеку",
+		clear: "Очистить кэш и перезапустить",
 		more: "Ещё",
 		album: "Альбом",
 		moreBy: "Ещё от",
@@ -146,6 +150,13 @@ function Brand() {
 		</svg>
 	);
 }
+// Measure the actual snap distance, including the gap and fractional widths.
+function slideStep(rail) {
+	const [first, second] = rail.children;
+	return second
+		? second.getBoundingClientRect().left - first.getBoundingClientRect().left
+		: 0;
+}
 function MixCarousel({
 	mixes,
 	selectedMix,
@@ -168,17 +179,17 @@ function MixCarousel({
 			mixes.findIndex((mix) => mix.kind === selectedMix.current),
 		);
 		rail.current.scrollLeft =
-			count > 1 ? (index + 1) * rail.current.clientWidth : 0;
+			count > 1 ? (index + 1) * slideStep(rail.current) : 0;
 		setActive(index);
 	}, [mixes, selectedMix]);
 	function onScroll({ currentTarget: el }) {
-		const width = el.clientWidth;
+		const width = slideStep(el);
 		if (!width || count < 2) return;
 		const x = el.scrollLeft;
 		const index = (Math.round(x / width) - 1 + count) % count;
 		selectedMix.current = mixes[index].kind;
 		setActive(index);
-		if (x <= 0.5 || x >= el.scrollWidth - width - 0.5) {
+		if (x <= 0.5 || x >= el.scrollWidth - el.clientWidth - 0.5) {
 			el.scrollLeft = (index + 1) * width;
 		}
 	}
@@ -196,7 +207,7 @@ function MixCarousel({
 						<div
 							className="hero"
 							key={slot}
-							inert={copy}
+							inert={copy ? "" : undefined}
 							aria-hidden={copy || undefined}
 							style={{ "--tone": mix.tone }}
 						>
@@ -236,7 +247,7 @@ function MixCarousel({
 							aria-current={i === active}
 							onClick={() =>
 								rail.current.scrollTo({
-									left: (i + 1) * rail.current.clientWidth,
+									left: (i + 1) * slideStep(rail.current),
 									behavior: window.matchMedia(
 										"(prefers-reduced-motion: reduce)",
 									).matches
@@ -251,11 +262,12 @@ function MixCarousel({
 		</div>
 	);
 }
+const checkLatest = () => mobileRelease(call);
 function App() {
 	const [lang, setLang] = useState(
 		localStorage.getItem("language") === "ru" ? "ru" : "en",
 	);
-	const { ui, quantity } = useMemo(() => createLocale(lang), [lang]);
+	const { ui, quantity, format } = useMemo(() => createLocale(lang), [lang]);
 	const w = words[lang];
 	const [busy, setBusy] = useState(true),
 		[error, setError] = useState(""),
@@ -274,6 +286,7 @@ function App() {
 		toast = useRef(),
 		scroll = useRef();
 	const db = account?.db;
+	const updates = useMobileUpdate(checkLatest, call, ui, format);
 	const revision = useRef(0),
 		session = useRef(0),
 		syncing = useRef(false);
@@ -320,19 +333,8 @@ function App() {
 			);
 		} catch (e) {
 			if (token !== session.current) return;
-			if (e !== "login" && !account.offline) {
-				const saved = offlineLibrary(account, {
-					offline: true,
-					tracks: [...files.saved].map((remote) => ({ remote })),
-				});
-				setAccount((prev) => ({
-					...prev,
-					offline: true,
-					playlists: saved.playlists.filter(
-						(l) => !l.key.startsWith("sawnic-album:"),
-					),
-				}));
-			}
+			if (e !== "login" && !account.offline)
+				setAccount((prev) => ({ ...prev, offline: true }));
 			if (force || e === "login")
 				notify(e === "login" ? ui.loginError : ui.syncError);
 		} finally {
@@ -398,6 +400,15 @@ function App() {
 		offline: account?.offline,
 	});
 	const { saved, jobs, toggle: download } = files;
+	// Sync can fail before the download index is ready. Derive the offline
+	// lists from the current index, including any later removals.
+	const playlists = useMemo(() => {
+		if (!account?.offline) return account?.playlists || [];
+		return offlineLibrary(account, {
+			offline: true,
+			tracks: Array.from(saved, (remote) => ({ remote })),
+		}).playlists.filter((list) => !list.key.startsWith("sawnic-album:"));
+	}, [account, saved]);
 	const current = useMemo(
 		() => playingTrack(db, now.id, now.retained),
 		[db, now.id, now.retained],
@@ -427,6 +438,10 @@ function App() {
 		setTrail((old) => [...(root ? [] : old), { key, ...details }]);
 	}
 	function back() {
+		if (updates.visible && !expanded && !menu && key !== "settings") {
+			if (!updates.downloading) updates.later();
+			return true;
+		}
 		if (menu?.timer) setMenu(current?.removed ? null : current);
 		else if (menu) setMenu(null);
 		else if (expanded && panel) setPanel(null);
@@ -466,10 +481,6 @@ function App() {
 			const data = await call(form ? "login" : "restore", form);
 			if (data) {
 				const initial = offlineLibrary(data, data);
-				if (initial.offline)
-					initial.playlists = initial.playlists.filter(
-						(l) => !l.key.startsWith("sawnic-album:"),
-					);
 				selectedMix.current = 0;
 				setHistory(data.localHistory || []);
 				setLikedAlbums(new Set(data.starredAlbums));
@@ -580,6 +591,7 @@ function App() {
 						)}
 					</form>
 				)}
+				{updates.visible && !busy && <UpdateNotice state={updates} />}
 			</main>
 		);
 	function send(action, params) {
@@ -980,6 +992,7 @@ function App() {
 		if (key === "settings")
 			return (
 				<MobileSettings
+					updates={updates}
 					ui={ui}
 					account={account}
 					change={settings}
@@ -990,7 +1003,13 @@ function App() {
 					eqFailed={now.eqFailed}
 				>
 					{link(RefreshCw, w.refresh, () => refreshLibrary(true))}
-					{link(LogOut, ui.signOut, logout)}
+					{link(Trash2, w.clear, () =>
+						call("clearCache", { lang }).catch(() => notify(ui.storageError)),
+					)}
+					<button className="signOut" onClick={logout}>
+						<LogOut size={19} aria-hidden="true" />
+						{ui.signOut}
+					</button>
 				</MobileSettings>
 			);
 		if (key === "library")
@@ -1003,8 +1022,8 @@ function App() {
 						[Music2, "songs"],
 						[AudioLines, "recent"],
 					].map(([I, k]) => link(I, ui[k], () => go(k)))}
-					{!!account.playlists.length && <h2>{ui.playlists}</h2>}
-					{account.playlists.map((l) =>
+					{!!playlists.length && <h2>{ui.playlists}</h2>}
+					{playlists.map((l) =>
 						link(ListMusic, l.title, () => openPlaylist(l)),
 					)}
 				</>
@@ -1374,6 +1393,9 @@ function App() {
 					</div>
 				)}
 			</Transition>
+			{updates.visible && !expanded && !menu && key !== "settings" && (
+				<UpdateNotice state={updates} />
+			)}
 			{(message || busy) && (
 				<div className="toast" role="status">
 					{busy ? ui.loadingMusic : message}

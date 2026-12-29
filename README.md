@@ -121,13 +121,19 @@ The extension uses a local socket in the user's private runtime directory. The p
 
 Start the Discord desktop app, allow activity sharing in Discord and enable **Settings → Integrations → Discord Rich Presence** in Sawnic. The public Sawnic application ID is built in. While you listen, Sawnic sends the title, artist and playback timing to the local Discord client. Pausing clears the activity. Library URLs and Navidrome credentials stay out of the activity. See [Discord RPC](https://docs.discord.com/developers/topics/rpc).
 
-### Desktop updates
+## Updates
 
-Sawnic checks GitHub Releases shortly after launch and every 12 hours. A new stable version triggers an in-app notification. Dismiss it once to hide that version or open the release page to review the changes. You can disable automatic checks or select **Check for updates** in **Settings → General**.
+Sawnic checks GitHub Releases shortly after launch and every 12 hours. On desktop and Android, select **Update** in the notification to download a new stable version. Choosing **Later** hides the notification for that version. You can disable automatic checks or select **Check for updates** in **Settings → General**.
 
-**Install updates automatically** is off by default. Enable it in **Settings → General** on supported installations to download updates in the background and install on full exit. Closing to the tray keeps playback running and postpones installation. Linux packages may require administrator approval. For a source checkout, pull the changes, run `npm ci` and restart with `npm start`.
+**Android** checks the APK size, SHA-256 digest, package name, version and signing certificate before handing it to the Android installer. The first update may ask you to allow Sawnic to install apps. Confirm the system prompt to finish. A build signed with a different key needs updates from its own publisher.
+
+**Desktop** downloads the update and restarts the installed app when you select **Update**. The update button is available in Windows, Debian and AppImage builds. **Install updates automatically** is off by default. Enable it in **Settings → General** on supported installations to download updates in the background and install on full exit. Closing to the tray keeps playback running and postpones installation. Linux packages may require administrator approval. For a source checkout, pull the changes, run `npm ci` and restart with `npm start`.
 
 Drafts, pre-releases and ordinary commits do not trigger notifications.
+
+### Clear the cache
+
+If the library looks out of date, choose **Clear cache and restart** in the desktop tray menu or near the bottom of **Settings → General** on Android. Confirm to rebuild the library index and artwork cache. Sign-in, preferences and downloaded audio are preserved. Rebuilding the full library requires a connection to your server.
 
 ## Build from source
 

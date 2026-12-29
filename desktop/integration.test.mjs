@@ -182,3 +182,24 @@ test("Only a login launch can start hidden and it always has a way back", () => 
 		"minimize",
 	);
 });
+
+test("AppImage autostart preserves extract-and-run mode without FUSE", (t) => {
+	const dir = mkdtempSync(join(tmpdir(), "sawn-image-"));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const manager = startupManager(
+		{ isPackaged: true },
+		{
+			platform: "linux",
+			env: {
+				XDG_CONFIG_HOME: dir,
+				APPIMAGE: "/home/test/Sawnic.AppImage",
+				APPIMAGE_EXTRACT_AND_RUN: "1",
+			},
+		},
+	);
+	manager.set(true);
+	assert.match(
+		readFileSync(join(dir, "autostart", "sawnic.desktop"), "utf8"),
+		/APPIMAGE_EXTRACT_AND_RUN=1" "\/home\/test\/Sawnic.AppImage"/,
+	);
+});

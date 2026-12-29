@@ -57,7 +57,9 @@ import {
 	ChevronRight,
 	ChevronLeft,
 	Settings,
-	PanelLeft,
+	LogOut,
+	PanelLeftClose,
+	PanelLeftOpen,
 	Search,
 	Play,
 	Pause,
@@ -1770,7 +1772,8 @@ function App({ data: initialData, account, logout, setAccount }) {
 							</div>
 						</div>
 						<ServerStatus server={account.server} />
-						<button className="link" onClick={logout}>
+						<button className="signOut" onClick={logout}>
+							<LogOut size={18} aria-hidden="true" />
 							{ui.signOut}
 						</button>
 					</>
@@ -1972,6 +1975,14 @@ function App({ data: initialData, account, logout, setAccount }) {
 						>
 							<Brand />
 						</button>
+						{!compact && (
+							<Icon
+								cls="collapse"
+								icon={PanelLeftClose}
+								label={ui.collapseMenu}
+								onClick={() => setCompact(true)}
+							/>
+						)}
 						{historyControls}
 					</div>
 					<nav>
@@ -2040,13 +2051,14 @@ function App({ data: initialData, account, logout, setAccount }) {
 								setPanel("");
 							}}
 						/>
-						<Icon
-							cls="collapse"
-							icon={PanelLeft}
-							label={compact ? ui.expandMenu : ui.collapseMenu}
-							size={19}
-							onClick={() => setCompact(!compact)}
-						/>
+						{compact && (
+							<Icon
+								cls="collapse"
+								icon={PanelLeftOpen}
+								label={ui.expandMenu}
+								onClick={() => setCompact(false)}
+							/>
+						)}
 						{historyControls}
 					</div>
 					<label className="search">
