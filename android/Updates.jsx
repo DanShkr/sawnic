@@ -1,5 +1,10 @@
-import { useState } from "react";
-import { ArrowUpCircle, RefreshCw } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import {
+	ArrowUpCircle,
+	ChevronRight,
+	Download,
+	LoaderCircle,
+} from "lucide-react";
 import { version } from "../package.json";
 import { selectRelease } from "../desktop/updates.mjs";
 import { useReleaseCheck } from "../src/useReleaseCheck";
@@ -46,27 +51,54 @@ function UpdateAction({ state }) {
 			onClick={update}
 			disabled={downloading || state.checking}
 		>
+			{downloading ? (
+				<LoaderCircle aria-hidden="true" size={19} className="spin" />
+			) : (
+				<Download aria-hidden="true" size={19} />
+			)}
 			{downloading ? ui.install_downloading : ui.updateNow}
 		</button>
 	);
 }
 
-export function UpdateNotice({ state }) {
-	const { ui, available, error, later } = state;
+export function UpdateNotice({ state, children }) {
+	const { ui, available, error, later, downloading } = state;
+	const dialog = useRef(null);
+	useLayoutEffect(() => {
+		const node = dialog.current;
+		node.showModal();
+		node.querySelector("h2").focus({ preventScroll: true });
+		return () => node.close();
+	}, []);
+	function cancel(event) {
+		event.preventDefault();
+		if (!downloading) later();
+	}
 	return (
-		<aside className="mobileUpdateNotice" role="status">
-			<strong>
-				<ArrowUpCircle size={23} />
-				{available}
-			</strong>
-			<small>{error ? ui[error] : ui.installMobile}</small>
+		<dialog
+			ref={dialog}
+			className="mobileUpdateNotice"
+			aria-labelledby="updateTitle"
+			aria-describedby="updateMessage"
+			onCancel={cancel}
+			onClick={(event) => {
+				if (event.target === event.currentTarget) cancel(event);
+			}}
+		>
 			<div>
-				<button onClick={later} disabled={state.downloading}>
+				{children}
+				<h2 id="updateTitle" tabIndex={-1}>
+					{available}
+				</h2>
+				<p id="updateMessage" role="status">
+					{error ? ui[error] : ui.installMobile}
+				</p>
+				<UpdateAction state={state} />
+				<button onClick={later} disabled={downloading}>
 					{ui.updateLater}
 				</button>
-				<UpdateAction state={state} />
 			</div>
-		</aside>
+		</dialog>
 	);
 }
 
@@ -95,13 +127,17 @@ export function UpdateSettings({ state, Switch }) {
 				change={state.setAutomatic}
 			/>
 			<button
-				className="checkRelease"
+				className="link checkRelease"
 				onClick={() => check(true)}
 				disabled={checking || state.downloading}
 			>
-				<RefreshCw size={17} /> {ui.checkUpdates}
+				<ArrowUpCircle aria-hidden="true" />
+				<span>
+					<strong>{ui.checkUpdates}</strong>
+					{message && <small role="status">{message}</small>}
+				</span>
+				<ChevronRight aria-hidden="true" />
 			</button>
-			{message && <small role="status">{message}</small>}
 			{available && <UpdateAction state={state} />}
 		</section>
 	);

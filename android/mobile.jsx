@@ -591,7 +591,11 @@ function App() {
 						)}
 					</form>
 				)}
-				{updates.visible && !busy && <UpdateNotice state={updates} />}
+				{updates.visible && !busy && (
+					<UpdateNotice state={updates}>
+						<Brand />
+					</UpdateNotice>
+				)}
 			</main>
 		);
 	function send(action, params) {
@@ -1394,7 +1398,9 @@ function App() {
 				)}
 			</Transition>
 			{updates.visible && !expanded && !menu && key !== "settings" && (
-				<UpdateNotice state={updates} />
+				<UpdateNotice state={updates}>
+					<Brand />
+				</UpdateNotice>
 			)}
 			{(message || busy) && (
 				<div className="toast" role="status">

@@ -607,12 +607,12 @@ input[type="range"]::-webkit-slider-thumb {
 	background: #000a;
 	justify-content: flex-end;
 }
-section {
+.shade > section {
 	padding: 22px var(--pad);
 	background: #1b1b1e;
 	border-radius: 24px 24px 0 0;
 }
-section .main {
+.shade > section .main {
 	flex: 0;
 	margin-bottom: 12px;
 }
@@ -984,69 +984,90 @@ main > h2 {
 		visibility: visible;
 	}
 }
-.mobileUpdates {
-	border-block: 1px solid var(--line);
-	padding: 18px 0;
-	margin: 14px 0;
+.mobileUpdates > .row:first-child {
+	margin-top: 20px;
+	flex-wrap: wrap;
 }
 .mobileSettings .mobileUpdates h2 {
 	margin: 0;
 }
-.mobileUpdates small,
-.mobileUpdateNotice small {
-	color: var(--muted);
-	display: block;
-	line-height: 1.4;
-}
 .mobileUpdates .checkRelease {
-	min-height: 44px;
-	gap: 9px;
-	width: 100%;
-	border-radius: 12px;
-	background: var(--card);
-	font-weight: 600;
+	padding-block: 12px;
 }
-.mobileUpdates [role="status"],
+.checkRelease small {
+	white-space: normal;
+	font-weight: 400;
+	margin-top: 4px;
+	overflow-wrap: anywhere;
+}
+.mobileUpdates .primary,
+.mobileUpdateNotice button {
+	width: 100%;
+	min-height: 48px;
+	text-align: center;
+	overflow-wrap: anywhere;
+}
 .mobileUpdates .primary {
-	margin-top: 12px;
+	margin-block: 14px;
+	border-radius: 12px;
 }
 .mobileUpdateNotice {
+	color: inherit;
 	position: fixed;
-	z-index: 7;
-	inset: auto var(--pad) 78px;
-	margin-inline: auto;
-	max-width: 430px;
-	padding: 18px;
-	border: 1px solid var(--line);
-	background: var(--card);
-	box-shadow: 0 10px 40px #0005;
-	border-radius: 20px;
+	inset: auto 0 0;
+	width: 100%;
+	max-width: none;
+	max-height: 100%;
+	margin: 0;
+	border: 0;
+	padding: 0;
+	border-radius: 24px 24px 0 0;
+	background: #000;
+	overscroll-behavior: contain;
 }
-.mini ~ .mobileUpdateNotice {
-	bottom: 144px;
+[data-theme="light"] .mobileUpdateNotice {
+	background: var(--base);
 }
-.mobileUpdateNotice strong,
-.mobileUpdateNotice > div {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-}
-.mobileUpdateNotice svg {
-	color: var(--accent);
-	flex: none;
-}
-.mobileUpdateNotice small {
-	margin: 8px 0 14px;
+.mobileUpdateNotice::backdrop {
+	background: #000a;
 }
 .mobileUpdateNotice > div {
-	justify-content: flex-end;
+	padding: 24px var(--pad) calc(8px + env(safe-area-inset-bottom));
+	text-align: center;
+	overflow-wrap: anywhere;
+}
+.mobileUpdateNotice .brand {
+	width: 52px;
+	margin: 0 auto 12px;
+}
+.mobileUpdateNotice h2 {
+	font-size: clamp(18px, 5.85vw, 21px);
+	text-wrap: balance;
+	outline: none;
+}
+.mobileUpdateNotice p {
+	text-wrap: balance;
+	margin: 6px auto 20px;
+	color: var(--muted);
+	font-size: 14px;
 }
 .mobileUpdateNotice button {
-	min-height: 44px;
-	padding: 8px 17px;
+	max-width: 440px;
+	margin: 0 auto;
 }
-.mobileUpdateNotice .primary {
-	overflow-wrap: anywhere;
+.mobileUpdateNotice button + button {
+	margin-top: 4px;
+}
+@media (max-height: 360px) {
+	.mobileUpdateNotice .brand {
+		display: none;
+	}
+	.mobileUpdateNotice > div {
+		padding-top: 16px;
+	}
+	.mobileUpdateNotice p {
+		margin-bottom: 12px;
+	}
 }
 .mobileSettings h2 {
 	margin: 20px 0 7px;
@@ -1221,7 +1242,7 @@ main > h2 {
 	color: #fffd;
 }
 [data-theme="light"] .mini,
-[data-theme="light"] section {
+[data-theme="light"] .shade > section {
 	background: var(--card);
 }
 [data-theme="light"] nav,
@@ -1286,7 +1307,7 @@ main > h2 {
 [data-palette="oled"] .albumBackdrop::after {
 	background: linear-gradient(transparent, #000);
 }
-[data-palette="oled"] :is(.mini, section) {
+[data-palette="oled"] :is(.mini, .shade > section) {
 	background: var(--card);
 }
 :root[data-palette="linen"] {
@@ -1361,10 +1382,12 @@ main > h2 {
 	.full[data-leaving] {
 		animation: playerEnter 125ms ease-in reverse forwards;
 	}
-	.shade {
+	.shade,
+	.mobileUpdateNotice::backdrop {
 		animation: dimEnter 145ms ease-out;
 	}
-	.shade > section {
+	.shade > section,
+	.mobileUpdateNotice[open] {
 		animation: sheetEnter 175ms cubic-bezier(0.2, 0.8, 0.2, 1);
 	}
 	.shade[data-leaving] {
