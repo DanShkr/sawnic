@@ -295,8 +295,14 @@ function App() {
 		const root = document.documentElement;
 		const selected = palette(options?.theme, options?.accent);
 		root.classList.toggle("compact", !!options?.compact);
-		root.dataset.theme = selected.mode;
-		root.dataset.palette = selected.name;
+		if (root.dataset.palette !== selected.name) {
+			root.dataset.theme = selected.mode;
+			root.dataset.palette = selected.name;
+			window.Device.setSystemBars(
+				getComputedStyle(root).getPropertyValue("--base").trim(),
+				selected.mode === "light",
+			);
+		}
 		root.style.setProperty("--accent", selected.active);
 		root.style.setProperty("--color", selected.color);
 	}, [options]);

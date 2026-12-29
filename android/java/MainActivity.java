@@ -3,6 +3,7 @@ package space.sawn.sawnic;
 import android.app.*;
 import android.content.*;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.*;
@@ -50,8 +51,11 @@ public final class MainActivity extends Activity {
         android.widget.FrameLayout frame=new android.widget.FrameLayout(this);
         frame.addView(web);
         setContentView(frame);
+        if(Build.VERSION.SDK_INT>=28)getWindow().setNavigationBarDividerColor(Color.TRANSPARENT);
         if(Build.VERSION.SDK_INT>=30){
             getWindow().setDecorFitsSystemWindows(false);
+            getWindow().setNavigationBarContrastEnforced(false);
+            getWindow().setStatusBarContrastEnforced(false);
             frame.setOnApplyWindowInsetsListener((v,insets)->{
                 android.graphics.Insets edges=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
                 v.setPadding(edges.left,edges.top,edges.right,edges.bottom);
@@ -125,7 +129,31 @@ public final class MainActivity extends Activity {
         String js="window.receive("+seq+","+JSONObject.quote(error)+","+(result==null?"null":result.toString())+")";
         runOnUiThread(()->{if(web!=null&&!isFinishing())web.evaluateJavascript(js,null);});
     }
+    private void applySystemBars(int color,boolean light){
+        if(web==null||isFinishing()||isDestroyed())return;
+        Window window=getWindow();
+        // The window shows through the system bar and display cutout padding around the WebView.
+        window.setBackgroundDrawable(new ColorDrawable(color));
+        web.setBackgroundColor(color);
+        if(Build.VERSION.SDK_INT>=30){
+            WindowInsetsController controller=window.getInsetsController();
+            int mask=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            if(controller!=null)controller.setSystemBarsAppearance(light?mask:0,mask);
+        }else{
+            window.setStatusBarColor(color);
+            window.setNavigationBarColor(color);
+            View decor=window.getDecorView();
+            int flags=decor.getSystemUiVisibility();
+            int mask=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            decor.setSystemUiVisibility(light?flags|mask:flags&~mask);
+        }
+    }
     private final class Bridge {
+        @JavascriptInterface public void setSystemBars(String background,boolean light){
+            if(background==null||!background.matches("#[0-9a-fA-F]{6}"))return;
+            int color=Color.parseColor(background);
+            runOnUiThread(()->applySystemBars(color,light));
+        }
         @JavascriptInterface public void send(int seq,String action,String body){
             Library lib=Library.active;
             if("clearCache".equals(action)){

@@ -412,7 +412,7 @@ nav {
 	display: flex;
 	height: 66px;
 	align-items: stretch;
-	background: #0b0b0d;
+	background: var(--base);
 	border-top: 1px solid var(--line);
 }
 nav button {
@@ -1245,7 +1245,6 @@ main > h2 {
 [data-theme="light"] .shade > section {
 	background: var(--card);
 }
-[data-theme="light"] nav,
 [data-theme="light"] .albumView {
 	background: var(--base);
 }
@@ -1296,12 +1295,12 @@ main > h2 {
 	grid-template-columns: repeat(2, 1fr);
 }
 :root[data-palette="oled"] {
-	--base: #000;
+	--base: #000000;
 	--card: #161616;
 	--muted: #b7b7ba;
 	--line: #ffffff19;
 }
-[data-palette="oled"] :is(nav, .albumView, .full) {
+[data-palette="oled"] :is(.albumView, .full) {
 	background: #000;
 }
 [data-palette="oled"] .albumBackdrop::after {
