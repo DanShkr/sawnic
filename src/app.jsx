@@ -1,3 +1,4 @@
+import { SidebarLayout } from "./SidebarLayout";
 import { Transition } from "./Transition";
 import { PlaylistDownload } from "./PlaylistDownload";
 import { useDownloads, offlineLibrary } from "./useDownloads";
@@ -58,8 +59,6 @@ import {
 	ChevronLeft,
 	Settings,
 	LogOut,
-	PanelLeftClose,
-	PanelLeftOpen,
 	Search,
 	Play,
 	Pause,
@@ -298,8 +297,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 	const [editing, setEditing] = useState(false),
 		[sharing, setSharing] = useState(false);
 	const listRevision = useRef(0);
-	const [compact, setCompact] = useState(false),
-		[mobile, setMobile] = useState(false);
+	const [mobile, setMobile] = useState(false);
 	const [hidden, setHidden] = usePreference("hiddenSections", []);
 	const [startPage, setStartPage] = usePreference("startPage", "home");
 	const startPages = [...nav.map(([key]) => key), "new", "top"].filter(
@@ -1876,13 +1874,8 @@ function App({ data: initialData, account, logout, setAccount }) {
 	);
 	return (
 		<Catalog.Provider value={all}>
-			<div
-				className={
-					"app " +
-					(compact ? "compact " : "") +
-					(mobile ? "mobile " : "") +
-					(dense ? "dense" : "")
-				}
+			<SidebarLayout
+				className={(mobile ? "mobile " : "") + (dense ? "dense" : "")}
 				onClick={() => setMenu(null)}
 			>
 				{[0, 1].map((d) => (
@@ -1966,7 +1959,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 							: {})}
 					/>
 				))}
-				<aside className="rail">
+				<aside className="rail" id="librarySidebar">
 					<div className="railHead">
 						<button
 							aria-label="Sawnic"
@@ -1975,14 +1968,6 @@ function App({ data: initialData, account, logout, setAccount }) {
 						>
 							<Brand />
 						</button>
-						{!compact && (
-							<Icon
-								cls="collapse"
-								icon={PanelLeftClose}
-								label={ui.collapseMenu}
-								onClick={() => setCompact(true)}
-							/>
-						)}
 						{historyControls}
 					</div>
 					<nav>
@@ -2051,14 +2036,6 @@ function App({ data: initialData, account, logout, setAccount }) {
 								setPanel("");
 							}}
 						/>
-						{compact && (
-							<Icon
-								cls="collapse"
-								icon={PanelLeftOpen}
-								label={ui.expandMenu}
-								onClick={() => setCompact(false)}
-							/>
-						)}
 						{historyControls}
 					</div>
 					<label className="search">
@@ -2299,7 +2276,7 @@ function App({ data: initialData, account, logout, setAccount }) {
 						{notice}
 					</div>
 				)}
-			</div>
+			</SidebarLayout>
 		</Catalog.Provider>
 	);
 }

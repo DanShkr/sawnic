@@ -52,6 +52,8 @@ When you stay signed in, Sawnic saves a separate catalog for each server and use
 
 **For offline listening**, download a playlist or individual tracks while connected. You can also turn on **Settings → General → Automatically download favorites** once to save existing and new favorites. This is off by default to save storage and mobile data. Only downloaded tracks play offline, even if you can see your entire catalog.
 
+Drag the right edge of the desktop sidebar to resize it. Drag it all the way left to show only icons, or double-click the edge to switch between icons and your previous width. Sawnic remembers the layout. With the divider focused, use the left and right arrow keys to resize it or Enter to toggle it.
+
 Open **Recently played** in the desktop sidebar or in **Library** on Android. Switch between **Tracks** and **Albums**. Your device remembers the last view. Home always shows recently played albums, with one cover per album.
 
 Choose **Dark**, **Light**, **OLED black** or **Linen** in **Settings → Appearance** on desktop and Android. Ten accent colors are available. Each device remembers its own selection.

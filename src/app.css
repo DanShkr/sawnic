@@ -114,7 +114,7 @@ footer,
 	height: 100vh;
 	height: 100dvh;
 	display: grid;
-	--side: clamp(216px, 17vw, 268px);
+	--side: var(--sidebar-width);
 	--bottom: 88px;
 	--head: 72px;
 	grid-template-columns: var(--side) minmax(0, 1fr);
@@ -138,7 +138,9 @@ footer,
 	color: var(--active);
 }
 .rail {
+	grid-column: 1;
 	grid-row: 1 / 3;
+	min-width: 0;
 	min-height: 0;
 	background: var(--panel);
 	border-right: 1px solid var(--line);
@@ -189,6 +191,7 @@ footer,
 }
 nav {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 3px;
 	margin-top: 12px;
 }
@@ -298,7 +301,7 @@ small,
 header {
 	grid-column: 2;
 	position: relative;
-	--tools-space: 128px;
+	--tools-space: 80px;
 	justify-content: space-between;
 	padding: 0 var(--pad);
 	background: var(--base);
@@ -308,15 +311,26 @@ header {
 	gap: 4px;
 	margin-left: -6px;
 }
-.tools .collapse {
-	margin-right: 5px;
+.sidebarDivider {
+	grid-area: 1 / 1 / 3 / 2;
+	justify-self: end;
+	z-index: 7;
+	width: 10px;
+	margin-right: -5px;
+	cursor: col-resize;
+	touch-action: none;
 }
-.railHead .collapse {
-	border-radius: 9px;
-	margin-left: -6px;
+.sidebarDivider:focus-visible:not(:active) {
+	outline: 1px dotted var(--muted);
+	outline-offset: -2px;
 }
-.railHead .collapse:hover {
-	color: var(--ink);
+.app[data-resizing] {
+	user-select: none;
+	cursor: col-resize;
+}
+.app[data-resizing],
+.app[data-resizing] .rail {
+	transition: none;
 }
 .burger {
 	display: none;
@@ -346,6 +360,7 @@ header {
 .search input {
 	flex: 1;
 	min-width: 0;
+	padding-top: 2px;
 	color: white;
 	font-size: 14px;
 }
@@ -364,6 +379,8 @@ kbd {
 	gap: 18px;
 }
 .avatar {
+	padding-top: 1px;
+	flex: none;
 	border-radius: 50%;
 	background: color-mix(in srgb, var(--accent), white 58%);
 	color: #252127;
@@ -1063,9 +1080,6 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 	display: none;
 }
 @media (min-width: 761px) {
-	.compact {
-		--side: 76px;
-	}
 	.compact .rail {
 		padding: 0 10px;
 	}
@@ -1260,7 +1274,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 	.burger {
 		display: flex;
 	}
-	.collapse,
+	.sidebarDivider,
 	.forward,
 	.volume,
 	.expand {

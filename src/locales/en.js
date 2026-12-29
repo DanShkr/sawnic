@@ -140,8 +140,8 @@ export default {
 	playlists: "Playlists",
 	createPlaylist: "Create playlist",
 	openMenu: "Open menu",
-	expandMenu: "Expand sidebar",
-	collapseMenu: "Collapse sidebar",
+	resizeSidebar:
+		"Drag to resize the sidebar. Double-click to collapse or expand.",
 	back: "Back",
 	forward: "Forward",
 	placeholder: "What do you want to hear?",

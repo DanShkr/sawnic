@@ -141,8 +141,8 @@ export default {
 	playlists: "Плейлисты",
 	createPlaylist: "Создать плейлист",
 	openMenu: "Открыть меню",
-	expandMenu: "Развернуть меню",
-	collapseMenu: "Свернуть меню",
+	resizeSidebar:
+		"Потяни, чтобы изменить ширину панели. Двойной щелчок сворачивает и разворачивает её.",
 	back: "Назад",
 	forward: "Вперёд",
 	placeholder: "Что хочешь послушать?",
